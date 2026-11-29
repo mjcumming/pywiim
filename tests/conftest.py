@@ -288,6 +288,7 @@ def restore_player_properties_after_test():
         "is_master",
         "audio_output_mode",
         "is_bluetooth_output_active",
+        "is_audio_cast_active",
         "source",
         "upnp_is_healthy",
         "is_solo",

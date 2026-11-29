@@ -66,7 +66,7 @@ class TestBluetoothControl:
         mock_player.client.get_bluetooth_history = AsyncMock(return_value=[])
         mock_player.get_audio_output_status = AsyncMock(return_value=None)
 
-        with pytest.raises(ValueError, match="unavailable"):
+        with pytest.raises(WiiMRequestError, match="unavailable"):
             await bluetooth_control.connect_bluetooth_device("AA:BB:CC:DD:EE:01")
 
     @pytest.mark.asyncio

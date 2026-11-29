@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any, cast
 
-from ..exceptions import WiiMError
+from ..exceptions import WiiMError, WiiMRequestError
 from .constants import (
     API_ENDPOINT_CLEAR_BT_DISCOVERY,
     API_ENDPOINT_CONNECT_BT_A2DP,
@@ -300,7 +300,7 @@ class BluetoothAPI:
             mac_address: MAC address of the Bluetooth device (format: "AA:BB:CC:DD:EE:FF" or "AA-BB-CC-DD-EE-FF")
 
         Raises:
-            WiiMRequestError: If the request fails
+            WiiMRequestError: If the request fails, or the device answers ``Failed``
             ValueError: If MAC address format is invalid
         """
         # Normalize MAC address format (accept both : and - separators)
@@ -310,7 +310,10 @@ class BluetoothAPI:
         if not re.match(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$", mac_normalized):
             raise ValueError(f"Invalid MAC address format: {mac_address}. Expected format: AA:BB:CC:DD:EE:FF")
 
-        await self._request(f"{API_ENDPOINT_CONNECT_BT_A2DP}{mac_normalized}")  # type: ignore[attr-defined]
+        result = await self._request(f"{API_ENDPOINT_CONNECT_BT_A2DP}{mac_normalized}")  # type: ignore[attr-defined]
+        # The speaker returns plain text "Failed" with HTTP 200 when the sink is off.
+        if (result.raw or "").strip().lower() == "failed":
+            raise WiiMRequestError(f"connectbta2dpsynk failed for {mac_normalized}")
 
     async def disconnect_bluetooth_device(self) -> None:
         """Disconnect the current Bluetooth connection.

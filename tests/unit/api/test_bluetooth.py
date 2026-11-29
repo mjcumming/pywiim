@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from pywiim.api.base import ApiResponse
-from pywiim.exceptions import WiiMError
+from pywiim.exceptions import WiiMError, WiiMRequestError
 
 
 class TestBluetoothAPIDiscovery:
@@ -254,6 +254,14 @@ class TestBluetoothAPIConnection:
         mock_client._request.assert_called_once()
         call_args = mock_client._request.call_args[0]
         assert "AA:BB:CC:DD:EE:FF" in call_args[0]
+
+    @pytest.mark.asyncio
+    async def test_connect_bluetooth_device_failed_response(self, mock_client):
+        """A powered-off sink returns plain text Failed with HTTP success."""
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="Failed"))
+
+        with pytest.raises(WiiMRequestError, match="connectbta2dpsynk failed"):
+            await mock_client.connect_bluetooth_device("AA:BB:CC:DD:EE:FF")
 
     @pytest.mark.asyncio
     async def test_connect_bluetooth_device_with_dash_separator(self, mock_client):

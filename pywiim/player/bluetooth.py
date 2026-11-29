@@ -34,8 +34,7 @@ class BluetoothControl:
             mac_address: MAC address of the Bluetooth output device.
 
         Raises:
-            ValueError: If the Bluetooth device is unavailable (powered off, out of range, etc.)
-            WiiMRequestError: If the connection request fails for other reasons
+            WiiMRequestError: If the device is unavailable, or the connection request fails.
         """
         from ..exceptions import WiiMRequestError
 
@@ -70,7 +69,7 @@ class BluetoothControl:
             # This often happens when the BT device is powered off, out of range, or unavailable
             error_msg = str(err)
             if "connectbta2dpsynk" in error_msg.lower():
-                raise ValueError(
+                raise WiiMRequestError(
                     f"Bluetooth device {mac_address} is unavailable. "
                     "The device may be powered off, out of range, or not responding. "
                     "Please ensure the device is on and in range, then try again."

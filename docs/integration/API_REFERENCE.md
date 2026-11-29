@@ -1720,6 +1720,7 @@ await player.audio.select_output("BT: JBL Headphones")
 # Check current output
 current_mode = player.audio_output_mode  # e.g., "Optical Out"
 is_bt_active = player.is_bluetooth_output_active  # True if BT output mode is active
+is_casting = player.is_audio_cast_active  # True if audiocast is 1 (DLNA Out)
 ```
 
 ### Complete Example
