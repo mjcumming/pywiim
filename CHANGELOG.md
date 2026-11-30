@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.7] - 2026-11-29
+
 ### Fixed
 
 - **Cover art** — album art served with a header such as `Content-Type: image/jpeg; charset=utf-8` now returns `image/jpeg` to callers so Home Assistant can serve the image.
