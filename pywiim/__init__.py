@@ -115,7 +115,7 @@ from .profiles import (
 from .role import RoleDetectionResult, detect_role
 from .state import GroupStateSynchronizer, StateSynchronizer
 
-__version__ = "3.0.8"
+__version__ = "3.0.9"
 __all__ = [
     # Main client
     "WiiMClient",
