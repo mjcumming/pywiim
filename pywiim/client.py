@@ -20,6 +20,7 @@ from .api.ble_remote import BleRemoteAPI
 from .api.bluetooth import BluetoothAPI
 from .api.device import DeviceAPI
 from .api.diagnostics import DiagnosticsAPI
+from .api.dlna_out import DlnaOutAPI
 from .api.eq import EQAPI
 from .api.firmware import FirmwareAPI
 from .api.group import GroupAPI
@@ -49,6 +50,7 @@ class WiiMClient(
     AudioSettingsAPI,
     SubwooferAPI,
     BleRemoteAPI,
+    DlnaOutAPI,
     LMSAPI,
     MiscAPI,
     DeviceAPI,
@@ -251,6 +253,7 @@ class WiiMClient(
                     capabilities.update(upnp_caps)
                 capabilities.setdefault("supports_subwoofer", False)
                 capabilities.setdefault("supports_ble_remote", False)
+                capabilities.setdefault("supports_dlna_out", False)
                 self._capabilities.update(capabilities)
                 self._capabilities_detected = True
                 await self._apply_protocol_preference()

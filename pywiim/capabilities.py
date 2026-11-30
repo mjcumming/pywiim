@@ -41,9 +41,11 @@ from .api.constants import (
     API_ENDPOINT_GET_DIGITAL_FILTER_TYPES,
     API_ENDPOINT_GET_POWER_MODE_TIME,
     API_ENDPOINT_PEQ_GET_LIST,
+    API_ENDPOINT_STREAM_SERVICES_CAPABILITY,
     API_ENDPOINT_SUBWOOFER_STATUS,
     PEQ_PLUGIN_URI,
 )
+from .api.dlna_out import parse_stream_services
 from .api.misc import parse_digital_filter_types, parse_standby_timeout
 from .api.subwoofer import is_valid_subwoofer_lpf_dict
 from .exceptions import WiiMError
@@ -201,6 +203,41 @@ async def _probe_supports_ble_remote(client: Any, device_info: DeviceInfo) -> bo
         return True
     _LOGGER.debug("BLE remote probe host=%s: unexpected response shape (%s)", host, type(response.parsed).__name__)
     return False
+
+
+async def _probe_supports_dlna_out(client: Any, capabilities: dict[str, Any]) -> bool | None:
+    """Read-only probe for DLNA Out support (ADR 026).
+
+    The speaker supports DLNA Out when ``streamServicesCapability`` lists an ``AudioCast`` entry. The
+    entry is present whether the "Enable DLNA Out" toggle of the WiiM Home app is on or off (issue
+    #225's "present but inactive"), so an off toggle is still support.
+
+    Only WiiM-class devices are probed: the command is not confirmed on other LinkPlay devices, so
+    they get False and no request (the ADR 003 trade-off, written down in ADR 026). The probe only
+    reads; nothing is enabled, disabled or scanned, and the toggle is never written.
+
+    Returns:
+        True if the reply lists ``AudioCast``, False for a non-WiiM device, ``unknown command``, an
+        unexpected body, or a valid reply without the entry; None when the read was inconclusive
+        (transient error), and the next successful list read sets True.
+    """
+    if not capabilities.get("is_wiim_device"):
+        return False
+
+    host = getattr(client, "host", "?")
+    try:
+        response = await client._request(API_ENDPOINT_STREAM_SERVICES_CAPABILITY)
+    except Exception as err:
+        if _probe_error_definitively_unsupported(err):
+            _LOGGER.debug("DLNA Out probe host=%s: unsupported (error=%s)", host, err)
+            return False
+        _LOGGER.debug("DLNA Out probe inconclusive for host=%s: %s", host, err)
+        return None
+    services = parse_stream_services(response.parsed)
+    if services is None:
+        _LOGGER.debug("DLNA Out probe host=%s: unexpected response shape (%s)", host, type(response.parsed).__name__)
+        return False
+    return "AudioCast" in services
 
 
 async def _probe_wiim_input_metadata(client: Any, capabilities: dict[str, Any]) -> None:
@@ -369,6 +406,7 @@ class WiiMCapabilities:
         capabilities.setdefault("supports_peq", False)
         capabilities.setdefault("supports_trigger_out", False)
         capabilities.setdefault("supports_ble_remote", False)
+        capabilities.setdefault("supports_dlna_out", False)
         capabilities.setdefault("supports_led_switch", False)
         capabilities.setdefault("supports_display_config", False)
         capabilities.setdefault("supports_digital_filter", False)
@@ -650,6 +688,9 @@ class WiiMCapabilities:
 
         # WiiM Voice Remote (ADR 025): BleRemoteControl from the device info already read, then getblehidstatus
         capabilities["supports_ble_remote"] = await _probe_supports_ble_remote(client, device_info)
+
+        # DLNA Out (ADR 026): WiiM-class devices only, one read of streamServicesCapability
+        capabilities["supports_dlna_out"] = await _probe_supports_dlna_out(client, capabilities)
 
         # WiiM-only input metadata (capability list / enable flags / custom labels).
         # Read-only overlay on stable source ids; absent endpoints leave enumeration unchanged.

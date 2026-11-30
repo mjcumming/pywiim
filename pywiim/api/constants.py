@@ -489,6 +489,18 @@ API_ENDPOINT_BLE_REMOTE_STATUS = "/httpapi.asp?command=getblehidstatus"
 API_ENDPOINT_REMOTE_VOLUME_STEP_GET = "/httpapi.asp?command=get_remote_volume_step"
 API_ENDPOINT_REMOTE_VOLUME_STEP_SET = "/httpapi.asp?command=set_remote_volume_step:"
 
+# DLNA Out (audio cast to DLNA renderers). Every command needs the ``audio_cast:`` prefix.
+# get_speaker_list → {"outputs":[{"id","name","type","selected",...}]}; plain "Failed" while the
+# "Enable DLNA Out" toggle of the WiiM Home app is off (and for ~2 s after it is turned on)
+# speaker_enable:<id> / speaker_disable:<id> → {"code":0}; plain "Failed" while the toggle is off
+# streamServicesCapability → {"streamServices":[...,{"id":"AudioCast","active":true|false},...]}:
+#   "active" is the app toggle. Read-only here; the toggle itself, the speaker scan and the transcode
+#   settings are deliberately not modelled (ADR 026, ADR 023).
+API_ENDPOINT_STREAM_SERVICES_CAPABILITY = "/httpapi.asp?command=streamServicesCapability"
+API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST = "/httpapi.asp?command=audio_cast:get_speaker_list"
+API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE = "/httpapi.asp?command=audio_cast:speaker_enable:"
+API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE = "/httpapi.asp?command=audio_cast:speaker_disable:"
+
 # PEQ / GEQ endpoints - official WiiM LV2 EQ API
 # pluginURI (implemented in pywiim): http://moddevices.com/plugins/caps/EqNp
 # graphic 10-band pluginURI: http://moddevices.com/plugins/caps/Eq10HP
@@ -764,6 +776,10 @@ __all__ = [
     "API_ENDPOINT_SUBWOOFER_STATUS",
     "API_ENDPOINT_SUBWOOFER_SET",
     "API_ENDPOINT_BLE_REMOTE_STATUS",
+    "API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST",
+    "API_ENDPOINT_STREAM_SERVICES_CAPABILITY",
+    "API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE",
+    "API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE",
     "API_ENDPOINT_REMOTE_VOLUME_STEP_GET",
     "API_ENDPOINT_REMOTE_VOLUME_STEP_SET",
     "SUBWOOFER_CROSSOVER_MIN",

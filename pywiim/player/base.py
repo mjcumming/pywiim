@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ..api.ble_remote import BleRemoteIdentity
+from ..api.dlna_out import DlnaRenderer
 from ..api.misc import DigitalFilter
 from ..client import WiiMClient
 from ..model_names import to_friendly_model_name
@@ -141,6 +142,12 @@ class PlayerBase:
         self._ble_remote_identity: BleRemoteIdentity | None = None
         self._remote_volume_step: int | None = None
         self._last_ble_remote_identity_check: float = 0
+        # DLNA Out (ADR 026). None = not read yet. The revision is bumped by every enable/disable so a
+        # list read that was in flight during the write is dropped instead of undoing it.
+        self._dlna_renderers: tuple[DlnaRenderer, ...] | None = None
+        self._dlna_out_enabled: bool | None = None  # the app toggle ("active"); None = not known yet
+        self._last_dlna_out_check: float = 0
+        self._dlna_out_revision: int = 0
         self._led_indicator_on: bool | None = None  # Status LED (None = unknown)
         self._last_led_indicator_check: float = 0
         self._display_on: bool | None = None  # LCD power (None = unknown)

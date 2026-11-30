@@ -66,6 +66,7 @@ from .api.constants import (
     SUBWOOFER_PHASE_0,
     SUBWOOFER_PHASE_180,
 )
+from .api.dlna_out import DlnaRenderer
 from .api.peq import GraphicEQBand, GraphicEQSettings, PEQBand, PEQPresetInfo, PEQSettings, RoomCorrectionSettings
 from .api.subwoofer import SubwooferStatus
 from .backoff import BackoffController
@@ -187,6 +188,8 @@ __all__ = [
     "REMOTE_VOLUME_STEP_MIN",
     "REMOTE_VOLUME_STEP_MAX",
     "REMOTE_VOLUME_STEP_DEFAULT",
+    # DLNA Out
+    "DlnaRenderer",
     # Subwoofer (WiiM Ultra)
     "SubwooferStatus",
     "SUBWOOFER_CROSSOVER_MIN",

@@ -553,7 +553,7 @@ GET https://DEVICE_IP:443/httpapi.asp?command=getNewAudioOutputHardwareMode
 **Field meanings (output JSON):**
 - `hardware`: Hardware output mode number (string)
 - `source`: Bluetooth output state (0=disabled, 1=active)
-- `audiocast`: Audio cast output state (0=disabled, 1=active), per device firmware
+- `audiocast`: Audio cast output state (0=disabled, 1=active), per device firmware. Which renderers receive the cast, and how to turn each on or off, is the DLNA Out list: see [ADR 026](adr/026-dlna-out-renderers.md) and `Player.dlna_renderers`.
 
 This read is what the unofficial [wiim-httpapi `openapi.md`](https://github.com/cvdlinden/wiim-httpapi/blob/main/openapi.md) documents under **Audio Output Control**.
 

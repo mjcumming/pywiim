@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **DLNA Out** — `Player.dlna_renderers` lists the DLNA renderers the speaker can cast to (`DlnaRenderer`: `id`, `name`, `type`, `selected`). `enable_dlna_renderer(id)` and `disable_dlna_renderer(id)` turn one renderer on or off; several can be on at once, and `dlna_renderers` is updated at once from the accepted command. `Player.dlna_out_enabled` is the "Enable DLNA Out" toggle of the WiiM Home app (read-only); while it is off the list is empty and a write raises `WiiMRequestError("DLNA Out is turned off in the WiiM Home app")`. `Player.supports_dlna_out` is true when a WiiM-class speaker lists an `AudioCast` service in `streamServicesCapability` (one read-only request at connect; other devices get none; an off toggle still counts as support, which was the "present but inactive" of wiim#225). While the toggle is on the list is read every 60 seconds, which is one small request a minute whether or not the speaker casts; while it is off only the toggle is re-read, every 5 minutes. Both are read early after a write or when `audiocast` changes. Only a `{"code":0}` reply counts as success. A renderer's `id` identifies it in the current list only (the speaker can assign a new one), so do not persist it; `name` is a label the user can change. `wiim-diagnostics` adds a `dlna_out` section with renderer ids masked. Turning the toggle on or off, scanning for renderers, the transcode settings and renderer volume are not exposed. Verified on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`); other models are not tested ([wiim#333](https://github.com/mjcumming/wiim/issues/333), [ADR 026](docs/design/adr/026-dlna-out-renderers.md)).
+
 ## [3.0.8] - 2026-11-30
 
 ### Added
