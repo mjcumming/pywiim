@@ -1966,6 +1966,7 @@ current_mode = player.audio_output_mode  # e.g., "Optical Out"
 
 # Check if Bluetooth output is active
 is_bt_active = player.is_bluetooth_output_active  # True/False
+is_casting = player.is_audio_cast_active  # True when audiocast is 1
 ```
 
 ### Selecting Outputs

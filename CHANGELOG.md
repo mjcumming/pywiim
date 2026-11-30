@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.7] - 2026-11-29
+
 ### Fixed
 
 - **Cover art** — album art served with a header such as `Content-Type: image/jpeg; charset=utf-8` now returns `image/jpeg` to callers so Home Assistant can serve the image.
-
+- **Audio cast** — `Player.is_audio_cast_active` reads `audiocast` from the cached output status. It is independent of `is_bluetooth_output_active`, which reads `source` ([wiim#331](https://github.com/mjcumming/wiim/issues/331)).
+- **Bluetooth connect failure** — `connectbta2dpsynk` answering with plain text `Failed` now raises `WiiMRequestError`, so a powered-off sink is reported instead of looking like success. The speaker still does not answer other requests until that call returns ([wiim#332](https://github.com/mjcumming/wiim/issues/332)).
 - **ArtSound Smart Stream 2 HDMI input** — project `Huan_HI8` now lists HDMI with Bluetooth, Line In, Optical, and RCA. `set_source` sends `switchmode:HDMI`; `switchmode:hdmi` on this firmware returns OK and leaves the player idle ([#48](https://github.com/mjcumming/pywiim/issues/48)).
 - **Callback address warning on 172.16.x networks** — UPnP callback logging treated every address beginning with `172.` as a container bridge. A LAN in 172.16.0.0/12 is an ordinary network, so the warning and the two critical callback logs now appear only when that address is in the block and the speaker is outside it. Covered by unit tests; no network in that range was available to test on.
 

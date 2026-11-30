@@ -1570,6 +1570,19 @@ class PlayerProperties:
         return source == 1 or source == "1"
 
     @property
+    def is_audio_cast_active(self) -> bool:
+        """Check if DLNA audio cast is currently active.
+
+        Reads ``audiocast`` from the cached output status. Independent of
+        ``is_bluetooth_output_active``, which reads ``source``.
+        """
+        if self.player._audio_output_status is None:
+            return False
+
+        audiocast = self.player._audio_output_status.get("audiocast")
+        return audiocast == 1 or audiocast == "1"
+
+    @property
     def bluetooth_output_devices(self) -> list[dict[str, str]]:
         """Get paired Bluetooth output devices (Audio Sinks only).
 

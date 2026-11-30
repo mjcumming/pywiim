@@ -3754,6 +3754,23 @@ class TestPlayerMediaMetadata:
         assert player.is_bluetooth_output_active is False
 
     @pytest.mark.asyncio
+    async def test_is_audio_cast_active_independent_of_bluetooth(self, mock_client):
+        """audiocast is the DLNA cast flag, not the Bluetooth source flag."""
+        from pywiim.player import Player
+
+        player = Player(mock_client)
+        player._audio_output_status = {"source": "1", "audiocast": "0"}
+        assert player.is_bluetooth_output_active is True
+        assert player.is_audio_cast_active is False
+
+        player._audio_output_status = {"source": "0", "audiocast": "1"}
+        assert player.is_bluetooth_output_active is False
+        assert player.is_audio_cast_active is True
+
+        player._audio_output_status = None
+        assert player.is_audio_cast_active is False
+
+    @pytest.mark.asyncio
     async def test_model_property(self, mock_client):
         """Test getting model property."""
         from pywiim.player import Player
