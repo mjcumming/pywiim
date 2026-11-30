@@ -210,15 +210,30 @@ and firmware versions. RoomFit profile create and edit stay in the WiiM app.
 ## DLNA Out (audio cast)
 
 Verified on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`); other models and firmware are not
-tested. Design: [ADR 026](adr/026-dlna-out-renderers.md). Every command needs the `audio_cast:`
-prefix; `get_speaker_list` without it is `unknown command`.
+tested. Design: [ADR 026](adr/026-dlna-out-renderers.md). Every `audio_cast:` command needs the
+prefix; `get_speaker_list` without it is `unknown command`. The commands below were checked with the
+app (traffic capture) and by hand.
 
 | Command | pywiim helper | Model | Current use |
 | --- | --- | --- | --- |
-| `audio_cast:get_speaker_list` | `client.get_dlna_renderers()` | `DlnaRenderer` list | Renderer list; also the capability probe (WiiM-class devices) |
+| `streamServicesCapability` | `client.get_dlna_out_active()` | `bool` | `AudioCast` entry = capability probe (WiiM-class devices); its `active` flag = the app toggle (`Player.dlna_out_enabled`) |
+| `audio_cast:get_speaker_list` | `client.read_dlna_renderers()` / `get_dlna_renderers()` | `DlnaRenderer` list | Renderer list. Plain `Failed` while the toggle is off |
 | `audio_cast:speaker_enable:<id>` | `client.enable_dlna_renderer(id)` | none | Turn one renderer on. Reply `{"code":0}` |
 | `audio_cast:speaker_disable:<id>` | `client.disable_dlna_renderer(id)` | none | Turn one renderer off. Reply `{"code":0}` |
-| `audio_cast:scan_speaker` | not modelled | none | Not used in v1 |
+| `SetStreamServicesCapability:Active:AudioCast` / `…:Deactive:AudioCast` | not modelled | none | The app's "Enable DLNA Out" toggle (reply `OK`). Set-and-forget, not sent by pywiim |
+| `audio_cast:scan_speaker` | not modelled | none | The app calls it every 5 s while its DLNA Out screen is open. Not sent by pywiim |
+| `audio_cast:speaker_get_transcode_profile` / `speaker_set_transcode_profile:{…}` | not modelled | none | Codec for the cast: `{"bit_rate":…,"sample_format":0\|1,"sample_rate":48000,"transcode_profile":"mp3"\|"flac"}` |
+| `audio_cast:speaker_get_transcode_buffer_time` / `speaker_set_transcode_buffer_time:{…}` | not modelled | none | "Playback Latency" Low / Medium / High: `{"cache_max_time":0\|1000\|3000}` |
+
+`streamServicesCapability` (other services trimmed; `active` is the app toggle):
+
+```text
+{"version":"1.6","encrypt":"1.0","streamServices":[…,{"id":"AudioCast","version":"1.0","configurable":true,"active":true},…]}
+```
+
+`active` is `false` while the toggle is off (the entry stays: #225's "present but inactive"). It is readable
+without the app: with the app closed and the toggle left off it still read `false`. `getStatusEx` has no
+field for the toggle (`audiocast` and `cast_enable` read the same either way).
 
 `get_speaker_list` (fake ids; the volume and auth flags are not kept by pywiim):
 
@@ -229,17 +244,23 @@ prefix; `get_speaker_list` without it is `unknown command`.
 
 Observed on the Pro Plus:
 
+- Toggle off: `get_speaker_list`, `speaker_enable` and the scan command all answer the plain text `Failed`.
+- Toggle turned on (app closed, no scan sent): `Failed` at +0.1 s, `{"outputs": []}` at +2.1 s, the renderer
+  listed at +4.3 s. The list fills by itself; the roughly 30 s seen in an app capture came from the app,
+  which scans every 5 s meanwhile.
 - Several renderers can be `selected` at once; enabling one does not disable another.
 - A TV is listed only while it is on; a receiver is listed in standby, and enabling it switches it on.
 - Enable and disable answer `{"code":0}`, also when repeated. An unknown id answers `{"code":-1}`, and the
   list gains no entry. The list and `audiocast` in `getNewAudioOutputHardwareMode` changed within the same
-  second as the command.
+  second as the command; the app reads the list back right after each.
 - Selecting a hardware output while casting ends casting: `selected` goes false and `audiocast` goes to `0`.
+- `volume` in the list varies (0, 30, 32, 100); pywiim does not keep it.
 - `name` follows a rename on the renderer at once. The `id` is not derived from the name, but it can
   change: one renderer had id `900000001` on 2026-11-28 and `900000004` on 2026-11-30 (old id then
-  `{"code":-1}`), and kept the second id across a rename back. Cause untested (first rename, a
-  restart, or rediscovery). Do not persist ids.
-- Not tested: a real `{"outputs": []}` reply, non-numeric ids, a selected renderer powering off.
+  `{"code":-1}`), and kept the second id across a rename back and across the toggle off and on. Cause
+  untested (first rename, a restart, or rediscovery). Do not persist ids.
+- Not tested: non-numeric ids, a selected renderer powering off, a TV switched on while the toggle is on,
+  the size of the `streamServicesCapability` reply, other models.
 
 ## WiiM Voice Remote
 

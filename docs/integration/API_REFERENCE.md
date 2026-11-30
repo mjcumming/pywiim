@@ -420,16 +420,17 @@ and about every 5 minutes when none is paired. Battery can lag after a battery c
 #### DLNA Out (cast to DLNA renderers)
 
 [ADR 026](../design/adr/026-dlna-out-renderers.md). Verified on a WiiM Pro Plus (firmware
-`Linkplay.4.8.833841`); other models are not tested. Scanning for renderers and the renderer
-volume are not exposed.
+`Linkplay.4.8.833841`); other models are not tested. The "Enable DLNA Out" toggle, scanning for
+renderers, the transcode settings and the renderer volume are not exposed.
 
 ```python
 from pywiim import DlnaRenderer  # frozen dataclass: id, name, type, selected
 
-player.supports_dlna_out   # True: WiiM-class speaker whose get_speaker_list probe succeeded
+player.supports_dlna_out   # True: WiiM-class speaker that lists an AudioCast service (toggle on OR off)
+player.dlna_out_enabled    # bool | None: the app's "Enable DLNA Out" toggle (read-only); None = not known yet
 
 renderers = player.dlna_renderers  # tuple[DlnaRenderer, ...] | None
-# None: unsupported or not read yet. (): read, no renderer listed.
+# None: unsupported or not read yet. (): read, none listed, or the toggle is off.
 for r in renderers or ():
     r.id        # identifies the renderer in the CURRENT list only
     r.name      # display label ("Living Room"); the user can change it
@@ -442,6 +443,12 @@ await player.get_dlna_renderers()                # force a read now
 player.is_audio_cast_active                      # separate flag: casting is on (audiocast)
 ```
 
+- **The toggle.** `dlna_out_enabled` is the `active` flag of the `AudioCast` entry in
+  `streamServicesCapability`. While it is `False` the speaker answers plain `Failed` to the list and
+  to enable/disable, `dlna_renderers` is `()`, and a write raises `WiiMRequestError("DLNA Out is turned
+  off in the WiiM Home app")`. pywiim does not turn it on or off (a set-and-forget setting, ADR 023);
+  turning it on in the app is picked up within about 5 minutes. The list fills by itself within a few
+  seconds after the toggle is turned on.
 - `name` is a display label the user can change on the renderer; the list follows at once. `id` is
   the only key, and only for the current list: the speaker can assign a new id (observed once;
   the old id is then rejected with `{"code": -1}`). Use the id from the latest list for every write
@@ -450,11 +457,14 @@ player.is_audio_cast_active                      # separate flag: casting is on 
   comes back when it is listed again. Treat a missing id as "unavailable", not "removed".
 - `enable_dlna_renderer` / `disable_dlna_renderer`: `ValueError` for an id with characters other than
   `A-Z a-z 0-9 _ -` (nothing sent), `WiiMError` if unsupported, `WiiMRequestError` unless the device
-  answers `{"code":0}` (state unchanged). On success `dlna_renderers` is updated at once with no
-  read-back (ADR 002) and the state-changed callback fires; the next regular refresh reads the list.
-- `refresh()` reads the list about every 60 seconds (one small request a minute on a supporting
-  speaker), on a full refresh, and early after a write or when `audiocast` changes.
-- Gate switches on `player.supports_dlna_out`. Renderer ids are masked in diagnostics.
+  answers `{"code":0}` (state unchanged, and the next regular refresh re-reads the state at once). On
+  success `dlna_renderers` is updated at once with no read-back (ADR 002) and the state-changed callback
+  fires.
+- `refresh()` reads the list about every 60 seconds while the toggle is on (one small request a minute
+  on a supporting speaker), and the toggle every 5 minutes while it is off. Both are read on a full
+  refresh, and early after a write or when `audiocast` changes.
+- Gate switches on `player.supports_dlna_out`, and show `dlna_out_enabled is False` as "turned off in the
+  WiiM Home app". Renderer ids are masked in diagnostics.
 
 #### Playback Presets (Radio Stations / Saved Favorites)
 

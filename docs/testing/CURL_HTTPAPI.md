@@ -100,15 +100,16 @@ A beta WiiM Ultra user reported (paraphrased):
 - **`getStatusEx`** may include an **`audiocast`** field (device / capability blob)—**do not assume** it equals **`audiocast`** in **`getNewAudioOutputHardwareMode`** without diffing both endpoints on your firmware.
 - **Listing / switching** DLNA Cast targets via `httpapi.asp` was **not** found by extensive guessing in that report; **TLS pinning** blocked app traffic decryption in their setup. The commands were found later (see below).
 
-**DLNA Out commands (verified on a WiiM Pro Plus, firmware `Linkplay.4.8.833841`, see [ADR 026](../design/adr/026-dlna-out-renderers.md)).** All need the `audio_cast:` prefix; without it the speaker answers `unknown command`.
+**DLNA Out commands (verified on a WiiM Pro Plus, firmware `Linkplay.4.8.833841`, see [ADR 026](../design/adr/026-dlna-out-renderers.md)).** The `audio_cast:` commands need the prefix; without it the speaker answers `unknown command`.
 
 ```bash
+GET /httpapi.asp?command=streamServicesCapability         # {"streamServices":[…,{"id":"AudioCast","active":true|false},…]}
 GET /httpapi.asp?command=audio_cast:get_speaker_list      # {"outputs":[{"id","name","type","selected",...}]}
 GET /httpapi.asp?command=audio_cast:speaker_enable:<id>   # {"code":0}  (casting starts)
 GET /httpapi.asp?command=audio_cast:speaker_disable:<id>  # {"code":0}
 ```
 
-The ids change over time (see ADR 026): always read the list first. `speaker_enable` / `speaker_disable` **change what plays**; a receiver switches itself on when enabled. pywiim does not use `audio_cast:scan_speaker`.
+`active` in the `AudioCast` entry is the app's "Enable DLNA Out" toggle (set with `SetStreamServicesCapability:Active:AudioCast` / `…:Deactive:AudioCast`, reply `OK`; pywiim only reads it). While it is off, the list and both `speaker_*` commands answer the plain text `Failed`. After turning it on the list answers `Failed`, then `{"outputs": []}`, then the renderer, within about 4 s. The ids change over time (see ADR 026): always read the list first. `speaker_enable` / `speaker_disable` and the toggle **change what plays or what the app shows**; a receiver switches itself on when enabled. pywiim does not use `audio_cast:scan_speaker` (the app sends it every 5 s while its screen is open) or the transcode commands.
 
 **What to do with `curl` here:** treat these as **hypotheses** to **confirm on your firmware**:
 
