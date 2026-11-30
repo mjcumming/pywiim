@@ -1275,12 +1275,19 @@ class StateManager:
                     self.player._last_ble_remote_identity_check = now
 
         # DLNA Out (ADR 026). supports_dlna_out is probed at connect (WiiM-class devices only). True or
-        # None (inconclusive) polls audio_cast:get_speaker_list every 60s; False never does. A write
-        # or an audiocast change sets the check time to 0, which makes the list due here.
+        # None (inconclusive) polls audio_cast:get_speaker_list every 60s while the app toggle is on or
+        # unknown; while it is known to be off only the toggle is re-read, every 5 minutes. False never
+        # polls. A write that was rejected, or an audiocast change, sets the check time to 0, which
+        # makes the state due here.
         if self.player.client.capabilities.get("supports_dlna_out", False) is not False:
             strategy = self._polling_strategy
             revision = self.player._dlna_out_revision
-            if full or (strategy and strategy.should_fetch_dlna_out(self.player._last_dlna_out_check, True, now=now)):
+            if full or (
+                strategy
+                and strategy.should_fetch_dlna_out(
+                    self.player._last_dlna_out_check, True, enabled=self.player._dlna_out_enabled, now=now
+                )
+            ):
                 try:
                     await self.player._refresh_dlna_renderers()
                 except Exception as err:

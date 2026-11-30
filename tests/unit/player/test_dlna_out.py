@@ -16,6 +16,7 @@ from tests.unit.dlna_out_fixtures import (
     ENDPOINT_DISABLE,
     ENDPOINT_ENABLE,
     ENDPOINT_LIST,
+    ENDPOINT_SERVICES,
     FAKE_ID_PC,
     FAKE_ID_RECEIVER,
     FAKE_ID_TV,
@@ -24,6 +25,8 @@ from tests.unit.dlna_out_fixtures import (
     LIST_ONE,
     LIST_TWO_SELECTED,
     OK_REPLY,
+    SERVICES_OFF,
+    SERVICES_ON,
     STATUS_EX_WIIM,
 )
 
@@ -37,6 +40,32 @@ def _make_player(mock_client, *, supported=True):
 
 def _answer(mock_client, body):
     mock_client._request = AsyncMock(return_value=ApiResponse(parsed=body, raw=None))
+
+
+FAILED = ApiResponse(parsed=None, raw="Failed")
+
+
+def _route(mock_client, *, list_reply=None, services_reply=None):
+    """Answer the two read endpoints separately; returns the list of endpoints requested."""
+    calls: list[str] = []
+
+    def reply(value):
+        return value if isinstance(value, ApiResponse) else ApiResponse(parsed=value, raw=None)
+
+    async def request(endpoint, **kwargs):
+        calls.append(endpoint)
+        if endpoint == ENDPOINT_LIST:
+            if isinstance(list_reply, Exception):
+                raise list_reply
+            return reply(list_reply)
+        if endpoint == ENDPOINT_SERVICES:
+            if isinstance(services_reply, Exception):
+                raise services_reply
+            return reply(services_reply)
+        return ApiResponse(parsed=OK_REPLY, raw=None)
+
+    mock_client._request = AsyncMock(side_effect=request)
+    return calls
 
 
 def _selected(player):
@@ -223,6 +252,137 @@ class TestPlayerState:
         mock_client._request.assert_not_awaited()
 
 
+class TestEnabledState:
+    """dlna_out_enabled follows the AudioCast `active` flag; a Failed list read is checked against it."""
+
+    def test_none_before_first_read_and_when_unsupported(self, mock_client):
+        assert _make_player(mock_client).dlna_out_enabled is None
+        unsupported = _make_player(mock_client, supported=False)
+        unsupported._dlna_out_enabled = True
+        assert unsupported.dlna_out_enabled is None
+
+    @pytest.mark.asyncio
+    async def test_good_list_read_means_enabled(self, mock_client):
+        player = _make_player(mock_client)
+        calls = _route(mock_client, list_reply=LIST_ONE)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is True
+        assert calls == [ENDPOINT_LIST]
+
+    @pytest.mark.asyncio
+    async def test_failed_then_inactive_means_off_and_no_renderers(self, mock_client):
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        calls = _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        assert calls == [ENDPOINT_LIST, ENDPOINT_SERVICES]
+        assert player.dlna_out_enabled is False
+        assert player.dlna_renderers == ()
+        assert player.supports_dlna_out is True
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_failed_on_first_read_with_toggle_off(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        assert (player.dlna_out_enabled, player.dlna_renderers) == (False, ())
+
+    @pytest.mark.asyncio
+    async def test_failed_but_active_keeps_the_list_and_retries_later(self, mock_client):
+        """Right after toggle-on the list answers Failed for about 2 s while the flag is already on."""
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        calls = _route(mock_client, list_reply=FAILED, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert calls == [ENDPOINT_LIST, ENDPOINT_SERVICES]
+        assert player.dlna_out_enabled is True
+        assert _selected(player) == {FAKE_ID_RECEIVER: True}
+        player._on_state_changed.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_failed_but_active_before_any_list_sets_enabled_only(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is True
+        assert player.dlna_renderers is None
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_failed_and_flag_unreadable_keeps_everything(self, mock_client):
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        _route(mock_client, list_reply=FAILED, services_reply=WiiMError("timeout"))
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is True
+        assert _selected(player) == {FAKE_ID_RECEIVER: True}
+        player._on_state_changed.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_unreadable_list_does_not_check_the_flag(self, mock_client):
+        player = _make_player(mock_client)
+        calls = _route(mock_client, list_reply=ApiResponse(parsed=None, raw="unknown command"))
+        await player._refresh_dlna_renderers()
+        assert calls == [ENDPOINT_LIST]
+        assert player.dlna_out_enabled is None
+
+    @pytest.mark.asyncio
+    async def test_while_off_only_the_flag_is_read(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        calls = _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        assert calls == [ENDPOINT_SERVICES]
+        assert (player.dlna_out_enabled, player.dlna_renderers) == (False, ())
+        player._on_state_changed.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_turning_it_on_in_the_app_is_picked_up(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        calls = _route(mock_client, list_reply=LIST_TWO_SELECTED, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert calls == [ENDPOINT_SERVICES, ENDPOINT_LIST]
+        assert player.dlna_out_enabled is True
+        assert _selected(player) == {FAKE_ID_PC: True, FAKE_ID_RECEIVER: True}
+
+    @pytest.mark.asyncio
+    async def test_turned_on_but_list_still_failing_keeps_empty_and_enabled(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is True
+        assert player.dlna_renderers == ()
+
+    @pytest.mark.asyncio
+    async def test_flag_unreadable_while_off_keeps_off(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        _route(mock_client, services_reply=WiiMError("timeout"))
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is False
+
+    @pytest.mark.asyncio
+    async def test_get_dlna_renderers_while_off_returns_empty_tuple(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        assert await player.get_dlna_renderers() == ()
+
+
 class TestPlayerWrites:
     async def _player_with_list(self, mock_client, body=LIST_NONE_SELECTED):
         player = _make_player(mock_client)
@@ -297,6 +457,39 @@ class TestPlayerWrites:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("method", ["enable_dlna_renderer", "disable_dlna_renderer"])
+    @pytest.mark.parametrize(
+        "reply",
+        [FAILED, ApiResponse(parsed={"code": -1}, raw=None), ApiResponse(parsed=None, raw="unknown command")],
+    )
+    async def test_any_rejected_write_marks_the_list_due_without_a_request(self, mock_client, method, reply):
+        player = await self._player_with_list(mock_client)
+        player._last_dlna_out_check = 123.0
+        mock_client._request = AsyncMock(return_value=reply)
+        with pytest.raises(WiiMRequestError):
+            await getattr(player, method)(FAKE_ID_RECEIVER)
+        assert player._last_dlna_out_check == 0
+        assert mock_client._request.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_failed_write_says_the_toggle_is_off(self, mock_client):
+        player = await self._player_with_list(mock_client)
+        mock_client._request = AsyncMock(return_value=FAILED)
+        with pytest.raises(WiiMRequestError, match="DLNA Out is turned off in the WiiM Home app"):
+            await player.enable_dlna_renderer(FAKE_ID_RECEIVER)
+
+    @pytest.mark.asyncio
+    async def test_accepted_write_while_marked_off_corrects_enabled(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        _answer(mock_client, OK_REPLY)
+        await player.enable_dlna_renderer(FAKE_ID_RECEIVER)
+        assert player.dlna_out_enabled is True
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("method", ["enable_dlna_renderer", "disable_dlna_renderer"])
     async def test_invalid_id_raises_value_error(self, mock_client, method):
         player = _make_player(mock_client)
         mock_client._request = AsyncMock()
@@ -321,8 +514,19 @@ class TestPollingStrategy:
         assert strategy.should_fetch_dlna_out(1000.0 - 59, True, now=1000.0) is False
         assert strategy.should_fetch_dlna_out(1000.0 - 60, True, now=1000.0) is True
 
-    def test_no_separate_idle_interval(self):
-        assert not hasattr(PollingStrategy, "DLNA_OUT_IDLE_INTERVAL")
+    def test_disabled_toggle_is_rechecked_every_5_minutes(self):
+        strategy = PollingStrategy({})
+        assert strategy.DLNA_OUT_DISABLED_INTERVAL == 300.0
+        assert strategy.should_fetch_dlna_out(1000.0 - 60, True, enabled=False, now=1000.0) is False
+        assert strategy.should_fetch_dlna_out(1000.0 - 299, True, enabled=False, now=1000.0) is False
+        assert strategy.should_fetch_dlna_out(1000.0 - 300, True, enabled=False, now=1000.0) is True
+        assert strategy.should_fetch_dlna_out(0, True, enabled=False, now=1000.0) is True
+
+    @pytest.mark.parametrize("enabled", [True, None])
+    def test_enabled_or_unknown_stays_on_60_seconds(self, enabled):
+        strategy = PollingStrategy({})
+        assert strategy.should_fetch_dlna_out(1000.0 - 60, True, enabled=enabled, now=1000.0) is True
+        assert strategy.should_fetch_dlna_out(1000.0 - 59, True, enabled=enabled, now=1000.0) is False
 
     def test_unsupported_never_fetches(self):
         strategy = PollingStrategy({})
@@ -347,6 +551,7 @@ class TestDiagnostics:
         assert [r["name"] for r in section["renderers"]] == ["Office PC", "Living Room"]
         assert all(r["id"] == "X" * len(FAKE_ID_PC) for r in section["renderers"])
         assert "audio_cast_active" in section
+        assert section["enabled"] is True
         dumped = str(report)
         assert FAKE_ID_PC not in dumped and FAKE_ID_RECEIVER not in dumped
         assert "volume" not in str(section)
@@ -368,3 +573,14 @@ class TestDiagnostics:
         mock_client.get_device_info_model = AsyncMock(return_value=DeviceInfo.model_validate(STATUS_EX_WIIM))
         report = await DiagnosticsCollector(player).get_diagnostics()
         assert "dlna_out" not in report
+
+    @pytest.mark.asyncio
+    async def test_diagnostics_show_the_toggle_off(self, mock_client):
+        from pywiim.player.diagnostics import DiagnosticsCollector
+
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        mock_client.get_device_info_model = AsyncMock(return_value=DeviceInfo.model_validate(STATUS_EX_WIIM))
+        section = (await DiagnosticsCollector(player).get_diagnostics())["dlna_out"]
+        assert (section["supported"], section["enabled"], section["renderers"]) == (True, False, [])

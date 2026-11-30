@@ -68,6 +68,8 @@ class PollingStrategy:
     HARDWARE_STATUS_INTERVAL = 15.0
     # WiiM Voice Remote name/MAC/paired state change only when the user re-pairs it
     BLE_REMOTE_IDENTITY_INTERVAL = 300.0
+    # While DLNA Out is switched off in the WiiM Home app only the toggle is re-read, rarely
+    DLNA_OUT_DISABLED_INTERVAL = 300.0
     METADATA_CHECK_INTERVAL = 1.0  # Check for track changes
 
     # Legacy device intervals (longer for older devices)
@@ -396,12 +398,16 @@ class PollingStrategy:
         self,
         last_fetch_time: float,
         dlna_out_supported: bool,
+        *,
+        enabled: bool | None = None,
         now: float | None = None,
     ) -> bool:
-        """Check if ``audio_cast:get_speaker_list`` should be read.
+        """Check if the DLNA Out state should be read.
 
-        Fetch on startup, then every ``CONFIGURATION_INTERVAL`` (60s). There is no slower idle
-        tier: a TV is listed only while it is on, so a longer interval would be too slow (ADR 026).
+        Fetch on startup, then every ``CONFIGURATION_INTERVAL`` (60s) while DLNA Out is on or not
+        known yet (``audio_cast:get_speaker_list``). While the toggle is known to be off, only the
+        toggle (``streamServicesCapability``) is re-read, every ``DLNA_OUT_DISABLED_INTERVAL`` (5
+        minutes). Either way it is one request per due time (ADR 026).
         """
         if not dlna_out_supported:
             return False
@@ -409,7 +415,8 @@ class PollingStrategy:
             now = time.time()
         if last_fetch_time is None or last_fetch_time == 0:
             return True
-        return (now - last_fetch_time) >= self.CONFIGURATION_INTERVAL
+        interval = self.DLNA_OUT_DISABLED_INTERVAL if enabled is False else self.CONFIGURATION_INTERVAL
+        return (now - last_fetch_time) >= interval
 
     def should_fetch_led_indicator(
         self,

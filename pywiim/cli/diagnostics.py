@@ -289,13 +289,27 @@ class DeviceDiagnostics:
 
         print("\n📡 Reading DLNA Out renderers...")
         try:
-            renderers = await self.client.get_dlna_renderers()
-            if renderers is None:
+            active = await self.client.get_dlna_out_active()
+            if active is False:
+                self.report["dlna_out"] = {
+                    "supported": True,
+                    "enabled": False,
+                    "renderer_count": 0,
+                    "selected_count": 0,
+                    "renderers": [],
+                }
+                print("   ✓ DLNA Out: switched off in the WiiM Home app")
+                return
+            result = await self.client.read_dlna_renderers()
+            if result.status == "unreadable":
                 self.report["dlna_out"] = {"supported": True, "error": "unreadable"}
                 print("   ⚠ DLNA Out: unreadable")
                 return
+            renderers = result.renderers or []
             self.report["dlna_out"] = {
                 "supported": True,
+                "enabled": True if result.status == "ok" else active,
+                "list_available": result.status == "ok",
                 "renderer_count": len(renderers),
                 "selected_count": sum(1 for r in renderers if r.selected),
                 "renderers": [r.diagnostics_dict() for r in renderers],

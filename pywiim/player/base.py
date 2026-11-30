@@ -145,6 +145,7 @@ class PlayerBase:
         # DLNA Out (ADR 026). None = not read yet. The revision is bumped by every enable/disable so a
         # list read that was in flight during the write is dropped instead of undoing it.
         self._dlna_renderers: tuple[DlnaRenderer, ...] | None = None
+        self._dlna_out_enabled: bool | None = None  # the app toggle ("active"); None = not known yet
         self._last_dlna_out_check: float = 0
         self._dlna_out_revision: int = 0
         self._led_indicator_on: bool | None = None  # Status LED (None = unknown)

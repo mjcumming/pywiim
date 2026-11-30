@@ -11,9 +11,12 @@ Facts (see ADR 026):
   it is on).
 - ``audio_cast:speaker_enable:<id>`` and ``audio_cast:speaker_disable:<id>`` answer ``{"code":0}``.
   Only that reply counts as success; plain text such as ``unknown command`` or ``Failed`` never does.
+- The "Enable DLNA Out" toggle of the WiiM Home app is the ``active`` flag of the ``AudioCast`` entry in
+  ``streamServicesCapability`` (read here, never written). While it is off, the list and both writes
+  answer plain ``Failed``; so does the list for about 2 seconds after the toggle is turned on.
 
-The speaker-scan command is deliberately not modelled, and the renderer volume is not exposed. Renderer ids
-are masked in diagnostics and in error text.
+The speaker scan, the toggle command, the transcode settings and the renderer volume are deliberately
+not modelled. Renderer ids are masked in diagnostics and in error text.
 """
 
 from __future__ import annotations
@@ -21,13 +24,14 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from ..exceptions import WiiMError, WiiMRequestError
 from .constants import (
     API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE,
     API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE,
     API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST,
+    API_ENDPOINT_STREAM_SERVICES_CAPABILITY,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +40,8 @@ _LOGGER = logging.getLogger(__name__)
 _RENDERER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _ID_IN_COMMAND_RE = re.compile(r"(speaker_(?:enable|disable):)[^\s'\"&]+")
 _MAX_REPLY_TEXT = 80
+_AUDIO_CAST_SERVICE_ID = "AudioCast"
+TURNED_OFF_MESSAGE = "DLNA Out is turned off in the WiiM Home app"
 
 
 @dataclass(frozen=True)
@@ -120,6 +126,59 @@ def parse_speaker_list(parsed: Any) -> list[DlnaRenderer] | None:
     return renderers
 
 
+def parse_stream_services(parsed: Any) -> dict[str, dict[str, Any]] | None:
+    """Parse a ``streamServicesCapability`` body into ``{service id: entry}``.
+
+    Returns None when the body is not a valid reply (plain text, no ``streamServices`` list). A valid
+    reply without an ``AudioCast`` entry is a dict without that key. Entries without a string id are
+    skipped.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    services = parsed.get("streamServices")
+    if not isinstance(services, list):
+        return None
+    result: dict[str, dict[str, Any]] = {}
+    for entry in services:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            result[entry["id"]] = {k: v for k, v in entry.items() if k != "id"}
+    return result
+
+
+def audio_cast_service_active(parsed: Any) -> bool | None:
+    """The ``active`` flag of the ``AudioCast`` entry, or None (no entry, no flag, invalid reply)."""
+    services = parse_stream_services(parsed)
+    if services is None or _AUDIO_CAST_SERVICE_ID not in services:
+        return None
+    active = services[_AUDIO_CAST_SERVICE_ID].get("active")
+    if isinstance(active, bool):
+        return active
+    if isinstance(active, int) and active in (0, 1):
+        return bool(active)
+    if isinstance(active, str) and active.strip().lower() in {"1", "true", "0", "false"}:
+        return active.strip().lower() in {"1", "true"}
+    return None
+
+
+@dataclass(frozen=True)
+class DlnaListResult:
+    """Outcome of one ``audio_cast:get_speaker_list`` read.
+
+    Attributes:
+        status: ``"ok"`` (a valid list, possibly empty), ``"failed"`` (the speaker answered the plain
+            text ``Failed``: the DLNA Out toggle is off, or the toggle was just turned on), or
+            ``"unreadable"`` (anything else, including transport errors).
+        renderers: The renderers when ``status`` is ``"ok"``, otherwise None.
+    """
+
+    status: Literal["ok", "failed", "unreadable"]
+    renderers: list[DlnaRenderer] | None
+
+
+def _is_failed_text(response: Any) -> bool:
+    return response.parsed is None and str(response.raw or "").strip().lower() == "failed"
+
+
 def check_renderer_id(renderer_id: Any) -> str:
     if not isinstance(renderer_id, str) or not _RENDERER_ID_RE.match(renderer_id):
         raise ValueError("DLNA renderer id must be 1-64 characters from A-Z, a-z, 0-9, '_' and '-'")
@@ -134,6 +193,8 @@ def _require_code_zero(response: Any, action: str) -> None:
         if not isinstance(code, bool) and str(code).strip() == "0":
             return
         raise WiiMRequestError(f"DLNA Out {action} was not accepted by the device (code {code!r})")
+    if _is_failed_text(response):
+        raise WiiMRequestError(f"{TURNED_OFF_MESSAGE} (DLNA Out {action} answered Failed)")
     text = str(response.raw or "").strip()[:_MAX_REPLY_TEXT]
     raise WiiMRequestError(f"DLNA Out {action} was not accepted by the device (reply {text!r})")
 
@@ -145,8 +206,9 @@ class DlnaOutAPI:
         """Read ``audio_cast:get_speaker_list``.
 
         Returns:
-            The renderers (possibly empty), or None when the command is unsupported, the body is
-            not a valid list reply, or the request failed.
+            The renderers (possibly empty), or None when the command is unsupported, the toggle is
+            off (plain ``Failed``), the body is not a valid list reply, or the request failed. Use
+            :meth:`read_dlna_renderers` to tell these apart.
         """
         try:
             response = await self._request(API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST)  # type: ignore[attr-defined]
@@ -155,12 +217,45 @@ class DlnaOutAPI:
             return None
         return parse_speaker_list(response.parsed)
 
+    async def read_dlna_renderers(self) -> DlnaListResult:
+        """Read ``audio_cast:get_speaker_list`` and say why a read has no list.
+
+        ``"failed"`` is the speaker's plain ``Failed`` reply, which means the toggle is off (or was
+        turned on a moment ago); ask :meth:`get_dlna_out_active` to tell the two apart.
+        """
+        try:
+            response = await self._request(API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST)  # type: ignore[attr-defined]
+        except WiiMError as err:
+            _LOGGER.debug("audio_cast:get_speaker_list failed: %s", mask_dlna_ids_in_text(str(err)))
+            return DlnaListResult("unreadable", None)
+        renderers = parse_speaker_list(response.parsed)
+        if renderers is not None:
+            return DlnaListResult("ok", renderers)
+        if _is_failed_text(response):
+            return DlnaListResult("failed", None)
+        return DlnaListResult("unreadable", None)
+
+    async def get_dlna_out_active(self) -> bool | None:
+        """Read the DLNA Out toggle (``AudioCast`` ``active`` in ``streamServicesCapability``).
+
+        Returns:
+            True or False, or None when the entry is missing or the reply is unreadable. The toggle is
+            read only; this library never writes it (ADR 026).
+        """
+        try:
+            response = await self._request(API_ENDPOINT_STREAM_SERVICES_CAPABILITY)  # type: ignore[attr-defined]
+        except WiiMError as err:
+            _LOGGER.debug("streamServicesCapability failed: %s", err)
+            return None
+        return audio_cast_service_active(response.parsed)
+
     async def enable_dlna_renderer(self, renderer_id: str) -> None:
         """Turn DLNA Out on for one renderer (others keep their state).
 
         Raises:
             ValueError: If ``renderer_id`` is not a plain id (nothing is sent).
-            WiiMRequestError: If the reply is anything but ``{"code":0}``.
+            WiiMRequestError: If the reply is anything but ``{"code":0}``. A plain ``Failed`` means the
+                DLNA Out toggle is off in the WiiM Home app.
         """
         check_renderer_id(renderer_id)
         response = await self._request(  # type: ignore[attr-defined]

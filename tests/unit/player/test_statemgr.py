@@ -808,6 +808,22 @@ class TestStateManager:
         mock_player._refresh_dlna_renderers.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_refresh_dlna_out_off_waits_five_minutes(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        mock_player._dlna_out_enabled = False
+        mock_player._last_dlna_out_check = time.time() - 61
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+        mock_player._refresh_dlna_renderers.assert_not_awaited()
+
+        mock_player._last_dlna_out_check = time.time() - 301
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+        mock_player._refresh_dlna_renderers.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_refresh_skips_dlna_out_when_unsupported(self, state_manager, mock_player):
         self._dlna_player(mock_player, state_manager, supported=False)
         with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
