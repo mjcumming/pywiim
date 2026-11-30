@@ -1711,7 +1711,9 @@ class Player(PlayerBase):
         An empty tuple means the speaker was read and lists no renderer. Only renderers the speaker
         lists right now are present: a TV that is off is absent, and returns when it is listed
         again. Several renderers can be ``selected`` at once. Refreshed about every 60 seconds, and
-        updated at once by ``enable_dlna_renderer`` / ``disable_dlna_renderer``.
+        updated at once by ``enable_dlna_renderer`` / ``disable_dlna_renderer``. The ``id`` identifies
+        a renderer in the current list only (the speaker can assign a new one) and ``name`` is a label
+        the user can change: do not persist the id, and use the id from the latest list for writes.
         """
         if not self._dlna_out_possible():
             return None

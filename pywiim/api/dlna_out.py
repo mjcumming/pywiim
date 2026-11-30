@@ -43,9 +43,12 @@ class DlnaRenderer:
     """One DLNA renderer from ``audio_cast:get_speaker_list``.
 
     Attributes:
-        id: Device-local renderer id (a numeric string on the tested firmware). Masked in
+        id: Identifies the renderer in the current list (a numeric string on the tested firmware).
+            Use the id from the latest list for enable/disable. The speaker can assign a new id and
+            then rejects the old one with ``{"code": -1}``, so do not persist it. Masked in
             diagnostics.
-        name: Name shown in the WiiM Home app, for example ``"Living Room"``.
+        name: Display label, for example ``"Living Room"``. The user can change it on the
+            renderer and the list follows at once, so it is not a key either.
         type: Renderer type as reported (``"Upnp"``).
         selected: True while DLNA Out plays to this renderer. Several can be selected at once.
     """

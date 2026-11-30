@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **DLNA Out** — `Player.dlna_renderers` lists the DLNA renderers the speaker can cast to (`DlnaRenderer`: `id`, `name`, `type`, `selected`). `enable_dlna_renderer(id)` and `disable_dlna_renderer(id)` turn one renderer on or off; several can be on at once, and `dlna_renderers` is updated at once from the accepted command. `Player.supports_dlna_out` is true when a WiiM-class speaker answers `audio_cast:get_speaker_list` (one read-only request at connect; other devices get none). The list is read every 60 seconds on a supporting speaker, which is one small request a minute whether or not it casts, and early when `audiocast` changes. Only a `{"code":0}` reply counts as success; anything else raises `WiiMRequestError`. A renderer's `id` identifies it in the current list only (the speaker can assign a new one), so do not persist it; `name` is a label the user can change. `wiim-diagnostics` adds a `dlna_out` section with renderer ids masked. Scanning for renderers and renderer volume are not exposed. Verified on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`); other models are not tested ([wiim#333](https://github.com/mjcumming/wiim/issues/333), [ADR 026](docs/design/adr/026-dlna-out-renderers.md)).
+
 ## [3.0.8] - 2026-11-30
 
 ### Added

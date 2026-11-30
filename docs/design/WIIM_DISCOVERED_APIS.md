@@ -207,6 +207,40 @@ Write commands for graphic EQ are intentionally not exposed yet. Use the WiiM
 app for graphic EQ setup until write behavior is validated across more models
 and firmware versions. RoomFit profile create and edit stay in the WiiM app.
 
+## DLNA Out (audio cast)
+
+Verified on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`); other models and firmware are not
+tested. Design: [ADR 026](adr/026-dlna-out-renderers.md). Every command needs the `audio_cast:`
+prefix; `get_speaker_list` without it is `unknown command`.
+
+| Command | pywiim helper | Model | Current use |
+| --- | --- | --- | --- |
+| `audio_cast:get_speaker_list` | `client.get_dlna_renderers()` | `DlnaRenderer` list | Renderer list; also the capability probe (WiiM-class devices) |
+| `audio_cast:speaker_enable:<id>` | `client.enable_dlna_renderer(id)` | none | Turn one renderer on. Reply `{"code":0}` |
+| `audio_cast:speaker_disable:<id>` | `client.disable_dlna_renderer(id)` | none | Turn one renderer off. Reply `{"code":0}` |
+| `audio_cast:scan_speaker` | not modelled | none | Not used in v1 |
+
+`get_speaker_list` (fake ids; the volume and auth flags are not kept by pywiim):
+
+```text
+{"outputs":[{"id":"900000001","name":"Living Room","type":"Upnp","group_id":"","device":"Default",
+             "selected":true,"has_password":false,"requires_auth":false,"needs_auth_key":false,"volume":30}]}
+```
+
+Observed on the Pro Plus:
+
+- Several renderers can be `selected` at once; enabling one does not disable another.
+- A TV is listed only while it is on; a receiver is listed in standby, and enabling it switches it on.
+- Enable and disable answer `{"code":0}`, also when repeated. An unknown id answers `{"code":-1}`, and the
+  list gains no entry. The list and `audiocast` in `getNewAudioOutputHardwareMode` changed within the same
+  second as the command.
+- Selecting a hardware output while casting ends casting: `selected` goes false and `audiocast` goes to `0`.
+- `name` follows a rename on the renderer at once. The `id` is not derived from the name, but it can
+  change: one renderer had id `900000001` on 2026-11-28 and `900000004` on 2026-11-30 (old id then
+  `{"code":-1}`), and kept the second id across a rename back. Cause untested (first rename, a
+  restart, or rediscovery). Do not persist ids.
+- Not tested: a real `{"outputs": []}` reply, non-numeric ids, a selected renderer powering off.
+
 ## WiiM Voice Remote
 
 Verified on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`, pywiim 3.0.3 had none of

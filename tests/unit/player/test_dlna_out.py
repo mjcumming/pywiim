@@ -120,6 +120,34 @@ class TestPlayerState:
         player._on_state_changed.assert_called_once()  # the name changed, so the state changed
 
     @pytest.mark.asyncio
+    async def test_renderer_comes_back_under_a_new_id(self, mock_client):
+        """The speaker can assign a new id (seen once on a Pro Plus). The old id is then rejected."""
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        new_id = "900000099"
+        _answer(mock_client, {"outputs": [{**LIST_ONE["outputs"][0], "id": new_id, "selected": False}]})
+        await player._refresh_dlna_renderers()
+        assert player.dlna_renderers == (DlnaRenderer(new_id, "Living Room", "Upnp", False),)
+        assert FAKE_ID_RECEIVER not in _selected(player)
+        player._on_state_changed.assert_called_once()
+
+        # the old id is rejected by the device with {"code": -1}: nothing changes
+        player._on_state_changed.reset_mock()
+        before = player.dlna_renderers
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed={"code": -1}, raw=None))
+        with pytest.raises(WiiMRequestError):
+            await player.enable_dlna_renderer(FAKE_ID_RECEIVER)
+        assert player.dlna_renderers == before
+        player._on_state_changed.assert_not_called()
+
+        # the new id works
+        _answer(mock_client, OK_REPLY)
+        await player.enable_dlna_renderer(new_id)
+        assert _selected(player) == {new_id: True}
+
+    @pytest.mark.asyncio
     async def test_write_after_rename_keeps_the_new_name(self, mock_client):
         player = _make_player(mock_client)
         _answer(mock_client, {"outputs": [{**LIST_ONE["outputs"][0], "name": "[AV] Living Room", "selected": False}]})
