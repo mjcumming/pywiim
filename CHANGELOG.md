@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.8] - 2026-11-30
+
+### Added
+
+- **Tested devices** — the ArtSound Smart Stream 2 (`Huan_HI8`, firmware `4.6.415145`) is on the tested-devices list. HDMI is in the source list and selectable. A Network selection does not stick while an HDMI signal is present ([#48](https://github.com/mjcumming/pywiim/issues/48)).
+
 ## [3.0.7] - 2026-11-29
 
 ### Fixed
