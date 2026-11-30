@@ -392,6 +392,25 @@ class PollingStrategy:
         interval = self.CONFIGURATION_INTERVAL if paired else self.BLE_REMOTE_IDENTITY_INTERVAL
         return (now - last_fetch_time) >= interval
 
+    def should_fetch_dlna_out(
+        self,
+        last_fetch_time: float,
+        dlna_out_supported: bool,
+        now: float | None = None,
+    ) -> bool:
+        """Check if ``audio_cast:get_speaker_list`` should be read.
+
+        Fetch on startup, then every ``CONFIGURATION_INTERVAL`` (60s). There is no slower idle
+        tier: a TV is listed only while it is on, so a longer interval would be too slow (ADR 026).
+        """
+        if not dlna_out_supported:
+            return False
+        if now is None:
+            now = time.time()
+        if last_fetch_time is None or last_fetch_time == 0:
+            return True
+        return (now - last_fetch_time) >= self.CONFIGURATION_INTERVAL
+
     def should_fetch_led_indicator(
         self,
         last_fetch_time: float,

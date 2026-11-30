@@ -16,6 +16,7 @@ from ..api.ble_remote import (
     build_ble_remote_state,
 )
 from ..api.constants import DISPLAY_DEFAULT_BRIGHTNESS
+from ..api.dlna_out import DlnaRenderer, check_renderer_id
 from ..api.misc import select_digital_filter
 from ..api.subwoofer import SubwooferStatus
 from ..client import WiiMClient
@@ -899,6 +900,89 @@ class Player(PlayerBase):
         if self._on_state_changed:
             self._on_state_changed()
 
+    # === DLNA Out (ADR 026) ===
+
+    def _dlna_out_possible(self) -> bool:
+        """False only when the speaker is known not to support DLNA Out (True or None otherwise)."""
+        if not self.client:
+            return False
+        return self.client.capabilities.get("supports_dlna_out", False) is not False
+
+    def _notify_dlna_out_change(self, before: tuple[DlnaRenderer, ...] | None) -> None:
+        if self._dlna_renderers != before and self._on_state_changed:
+            self._on_state_changed()
+
+    async def _refresh_dlna_renderers(self) -> None:
+        """Update the renderer list from audio_cast:get_speaker_list (kept when the read fails).
+
+        A valid reply replaces the list wholesale: a renderer that is no longer listed (a TV that
+        was switched off) disappears, and shows up again when it is listed again. A read that was in
+        flight while enable/disable ran is dropped, because the write is newer.
+        """
+        revision = self._dlna_out_revision
+        renderers = await self.client.get_dlna_renderers()
+        if renderers is None or revision != self._dlna_out_revision:
+            return
+        before = self._dlna_renderers
+        self._dlna_renderers = tuple(renderers)
+        if self.client.capabilities.get("supports_dlna_out", False) is None:
+            self.client._capabilities["supports_dlna_out"] = True
+        self._notify_dlna_out_change(before)
+
+    async def get_dlna_renderers(self) -> tuple[DlnaRenderer, ...] | None:
+        """Read the DLNA renderer list now and return it (None if unsupported or unreadable).
+
+        Normally ``refresh()`` keeps ``dlna_renderers`` current; this forces a read.
+        """
+        if not self._dlna_out_possible():
+            return None
+        await self._refresh_dlna_renderers()
+        self._last_dlna_out_check = time.time()
+        return self.dlna_renderers
+
+    async def _set_dlna_renderer(self, renderer_id: str, selected: bool) -> None:
+        if not self._dlna_out_possible():
+            raise WiiMError("DLNA Out is not supported on this device")
+        check_renderer_id(renderer_id)
+        if selected:
+            await self.client.enable_dlna_renderer(renderer_id)
+        else:
+            await self.client.disable_dlna_renderer(renderer_id)
+        # ADR 002: the device accepted the command, so update from the known outcome and do not
+        # read back. The list and the output status (audiocast) are read by the next regular refresh.
+        self._dlna_out_revision += 1
+        before = self._dlna_renderers
+        if before is not None:
+            self._dlna_renderers = tuple(
+                DlnaRenderer(r.id, r.name, r.type, selected) if r.id == renderer_id else r for r in before
+            )
+        self._last_dlna_out_check = 0
+        self._last_audio_output_check = 0
+        self._notify_dlna_out_change(before)
+
+    async def enable_dlna_renderer(self, renderer_id: str) -> None:
+        """Turn DLNA Out on for one renderer; other renderers keep their state.
+
+        The receiver switches itself on and casting starts. ``dlna_renderers`` is updated from the
+        accepted command, with no read-back.
+
+        Raises:
+            ValueError: If ``renderer_id`` is not a plain id (nothing is sent).
+            WiiMError: If the speaker does not support DLNA Out.
+            WiiMRequestError: If the device does not answer ``{"code":0}``. State is unchanged.
+        """
+        await self._set_dlna_renderer(renderer_id, True)
+
+    async def disable_dlna_renderer(self, renderer_id: str) -> None:
+        """Turn DLNA Out off for one renderer; other renderers keep their state.
+
+        Raises:
+            ValueError: If ``renderer_id`` is not a plain id (nothing is sent).
+            WiiMError: If the speaker does not support DLNA Out.
+            WiiMRequestError: If the device does not answer ``{"code":0}``. State is unchanged.
+        """
+        await self._set_dlna_renderer(renderer_id, False)
+
     async def reboot(self) -> None:
         """Reboot the device."""
         await self._diagnostics.reboot()
@@ -1612,6 +1696,26 @@ class Player(PlayerBase):
         if not self.client:
             return False
         return self.client.capabilities.get("supports_ble_remote", False) is True
+
+    @property
+    def supports_dlna_out(self) -> bool:
+        """Whether the speaker supports DLNA Out (read-only probe; ADR 026)."""
+        if not self.client:
+            return False
+        return self.client.capabilities.get("supports_dlna_out", False) is True
+
+    @property
+    def dlna_renderers(self) -> tuple[DlnaRenderer, ...] | None:
+        """DLNA renderers from the last good read, or None when unsupported or not read yet.
+
+        An empty tuple means the speaker was read and lists no renderer. Only renderers the speaker
+        lists right now are present: a TV that is off is absent, and returns when it is listed
+        again. Several renderers can be ``selected`` at once. Refreshed about every 60 seconds, and
+        updated at once by ``enable_dlna_renderer`` / ``disable_dlna_renderer``.
+        """
+        if not self._dlna_out_possible():
+            return None
+        return self._dlna_renderers
 
     @property
     def ble_remote(self) -> BleRemoteState | None:

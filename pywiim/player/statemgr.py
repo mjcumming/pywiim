@@ -1079,6 +1079,7 @@ class StateManager:
             )
         )
         if should_fetch_audio_output and audio_output_supported:
+            audio_cast_before = self.player.is_audio_cast_active
             try:
                 # Use player-level method which automatically updates the cache
                 audio_output_status = await self.player.get_audio_output_status()
@@ -1086,6 +1087,10 @@ class StateManager:
                     # API call failed - clear cached state to avoid showing stale information
                     self.player._audio_output_status = None
                 self.player._last_audio_output_check = now
+                # DLNA Out (ADR 026): audiocast flipped, so the renderer list is stale; read it in
+                # this refresh (below) instead of waiting for the 60 second tier.
+                if audio_output_status is not None and self.player.is_audio_cast_active != audio_cast_before:
+                    self.player._last_dlna_out_check = 0
             except Exception as err:
                 _LOGGER.debug("Failed to fetch audio output status for %s: %s", self.player.host, err)
                 # Clear cached state on exception to avoid showing stale information
@@ -1268,6 +1273,22 @@ class StateManager:
                     _LOGGER.debug("Failed to fetch BLE remote status for %s: %s", self.player.host, err)
                 finally:
                     self.player._last_ble_remote_identity_check = now
+
+        # DLNA Out (ADR 026). supports_dlna_out is probed at connect (WiiM-class devices only). True or
+        # None (inconclusive) polls audio_cast:get_speaker_list every 60s; False never does. A write
+        # or an audiocast change sets the check time to 0, which makes the list due here.
+        if self.player.client.capabilities.get("supports_dlna_out", False) is not False:
+            strategy = self._polling_strategy
+            revision = self.player._dlna_out_revision
+            if full or (strategy and strategy.should_fetch_dlna_out(self.player._last_dlna_out_check, True, now=now)):
+                try:
+                    await self.player._refresh_dlna_renderers()
+                except Exception as err:
+                    _LOGGER.debug("Failed to fetch DLNA Out renderers for %s: %s", self.player.host, err)
+                finally:
+                    # A write during the read already marked the list due; keep that mark.
+                    if self.player._dlna_out_revision == revision:
+                        self.player._last_dlna_out_check = now
 
         # Status LED — supports_led_switch from device class (ADR 005); read via LED_SWITCH_GET when available
         led_supported = bool(self.player.client.capabilities.get("supports_led_switch", False))

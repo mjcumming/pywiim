@@ -602,3 +602,130 @@ async def test_full_diagnostic_and_discovered_only_both_gather_ble_remote():
     from pywiim.cli import diagnostics as module
 
     assert "_gather_ble_remote_info" in inspect.getsource(module.main)
+
+
+# ---------------------------------------------------------------------------
+# DLNA Out: parsed renderers only, ids masked in the report and in error text
+# ---------------------------------------------------------------------------
+
+
+def _dlna_client(*, supported=True, body=None):
+    from pywiim.api.dlna_out import parse_speaker_list
+    from tests.unit.dlna_out_fixtures import LIST_TWO_SELECTED
+
+    client = DummyClient()
+    client.capabilities = {**client.capabilities, "supports_dlna_out": supported}
+    client.get_dlna_renderers = AsyncMock(return_value=parse_speaker_list(LIST_TWO_SELECTED if body is None else body))
+    client.enable_dlna_renderer = AsyncMock()
+    client.disable_dlna_renderer = AsyncMock()
+    return client
+
+
+@pytest.mark.asyncio
+async def test_dlna_out_section_has_parsed_renderers_and_masked_ids(capsys):
+    import json
+
+    from tests.unit.dlna_out_fixtures import FAKE_ID_PC, FAKE_ID_RECEIVER
+
+    diagnostics = DeviceDiagnostics(_dlna_client())  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    section = diagnostics.report["dlna_out"]
+    assert section["supported"] is True
+    assert section["renderer_count"] == 2 and section["selected_count"] == 2
+    assert [r["name"] for r in section["renderers"]] == ["Office PC", "Living Room"]
+    assert all(set(r) == {"id", "name", "type", "selected"} for r in section["renderers"])
+    dumped = json.dumps(diagnostics.report) + capsys.readouterr().out
+    assert FAKE_ID_PC not in dumped and FAKE_ID_RECEIVER not in dumped
+
+
+@pytest.mark.asyncio
+async def test_dlna_out_section_unreadable():
+    client = _dlna_client()
+    client.get_dlna_renderers = AsyncMock(return_value=None)
+    diagnostics = DeviceDiagnostics(client)  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    assert diagnostics.report["dlna_out"] == {"supported": True, "error": "unreadable"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supported", [False, None])
+async def test_dlna_out_section_skipped_when_not_supported(supported):
+    client = _dlna_client(supported=supported)
+    diagnostics = DeviceDiagnostics(client)  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    assert "dlna_out" not in diagnostics.report
+    client.get_dlna_renderers.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_dlna_out_section_is_read_only():
+    client = _dlna_client()
+    diagnostics = DeviceDiagnostics(client)  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    client.enable_dlna_renderer.assert_not_awaited()
+    client.disable_dlna_renderer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_dlna_out_section_error_hides_ids():
+    import json
+
+    from tests.unit.dlna_out_fixtures import ENDPOINT_ENABLE, FAKE_ID_RECEIVER
+
+    client = _dlna_client()
+    client.get_dlna_renderers = AsyncMock(side_effect=RuntimeError(f"failed {ENDPOINT_ENABLE}{FAKE_ID_RECEIVER}"))
+    diagnostics = DeviceDiagnostics(client)  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    section = diagnostics.report["dlna_out"]
+    assert section["supported"] is True and section["error_type"] == "RuntimeError"
+    assert FAKE_ID_RECEIVER not in json.dumps(diagnostics.report)
+
+
+@pytest.mark.asyncio
+async def test_dlna_out_section_detects_capabilities_first_in_discovered_only_mode():
+    client = _dlna_client()
+    client._capabilities_detected = False
+    diagnostics = DeviceDiagnostics(client)  # type: ignore[arg-type]
+
+    await diagnostics._gather_dlna_out_info()
+
+    client._detect_capabilities.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_full_diagnostic_and_discovered_only_both_gather_dlna_out():
+    import inspect
+    from unittest.mock import patch
+
+    from pywiim.cli import diagnostics as module
+
+    diagnostics = DeviceDiagnostics(_dlna_client())  # type: ignore[arg-type]
+    names = [
+        "_gather_device_info",
+        "_gather_capabilities",
+        "_gather_status",
+        "_gather_debug_info",
+        "_gather_discovered_api_info",
+        "_gather_ble_remote_info",
+        "_gather_dlna_out_info",
+        "_test_endpoints",
+        "_test_features",
+    ]
+    with (
+        patch.multiple(diagnostics, **{n: AsyncMock() for n in names}),
+        patch.object(diagnostics, "_generate_summary", return_value={}),
+    ):
+        await diagnostics.run_full_diagnostic()
+        diagnostics._gather_dlna_out_info.assert_awaited_once()
+
+    assert "_gather_dlna_out_info" in inspect.getsource(module.main)

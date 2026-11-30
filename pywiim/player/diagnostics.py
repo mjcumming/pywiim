@@ -5,6 +5,8 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
+from ..api.dlna_out import mask_dlna_ids_in_text
+
 if TYPE_CHECKING:
     from . import Player
 
@@ -78,6 +80,18 @@ class DiagnosticsCollector:
                 diagnostics["ble_remote"] = remote_diag
         except Exception as err:
             diagnostics["ble_remote"] = {"error": str(err)}
+
+        # DLNA Out (renderer ids are masked, names are kept; no volume or raw body)
+        try:
+            renderers = self.player.dlna_renderers
+            if renderers is not None:
+                diagnostics["dlna_out"] = {
+                    "supported": self.player.supports_dlna_out,
+                    "audio_cast_active": self.player.is_audio_cast_active,
+                    "renderers": [r.diagnostics_dict() for r in renderers],
+                }
+        except Exception as err:
+            diagnostics["dlna_out"] = {"error": mask_dlna_ids_in_text(str(err))}
 
         # Current status
         try:

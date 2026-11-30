@@ -767,6 +767,103 @@ class TestStateManager:
             await state_manager.refresh(full=True)
         mock_player.get_remote_volume_step.assert_not_awaited()
 
+    @staticmethod
+    def _dlna_player(mock_player, state_manager, *, supported=True):
+        """Mock the DLNA Out Player hooks so refresh tests only see the scheduling."""
+        mock_player.client.get_player_status_model = AsyncMock(return_value=PlayerStatus(play_state="pause"))
+        TestStateManager._setup_refresh_mocks(mock_player, state_manager)
+        type(mock_player.client).capabilities = PropertyMock(return_value={"supports_dlna_out": supported})
+        mock_player._refresh_dlna_renderers = AsyncMock()
+        mock_player._last_dlna_out_check = 0
+        mock_player._device_info = DeviceInfo(uuid="u")
+
+    @pytest.mark.asyncio
+    async def test_refresh_fetches_dlna_out_on_full(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=True)
+
+        mock_player._refresh_dlna_renderers.assert_awaited_once()
+        assert mock_player._last_dlna_out_check != 0
+
+    @pytest.mark.asyncio
+    async def test_refresh_dlna_out_due_after_60_seconds(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        mock_player._last_dlna_out_check = time.time() - 61
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+
+        mock_player._refresh_dlna_renderers.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_refresh_dlna_out_not_due_adds_no_request(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        mock_player._last_dlna_out_check = time.time() - 5
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+
+        mock_player._refresh_dlna_renderers.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_refresh_skips_dlna_out_when_unsupported(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager, supported=False)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=True)
+
+        mock_player._refresh_dlna_renderers.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_refresh_dlna_out_failure_does_not_break_refresh(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        mock_player._refresh_dlna_renderers = AsyncMock(side_effect=WiiMError("timeout"))
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=True)
+
+        assert mock_player._available is True
+
+    @pytest.mark.asyncio
+    async def test_audiocast_flip_makes_the_list_due(self, state_manager, mock_player):
+        """A change of audiocast between two output-status reads triggers an early list read."""
+        self._dlna_player(mock_player, state_manager)
+        type(mock_player.client).capabilities = PropertyMock(
+            return_value={"supports_dlna_out": True, "supports_audio_output": True}
+        )
+        mock_player._audio_output_status = {"hardware": "2", "source": "0", "audiocast": "0"}
+        mock_player._last_audio_output_check = time.time() - 61  # due
+        mock_player._last_dlna_out_check = time.time() - 5  # not due by the clock
+
+        async def read_status():
+            mock_player._audio_output_status = {"hardware": "2", "source": "0", "audiocast": "1"}
+            return mock_player._audio_output_status
+
+        mock_player.get_audio_output_status = AsyncMock(side_effect=read_status)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+
+        mock_player._refresh_dlna_renderers.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_unchanged_audiocast_does_not_make_the_list_due(self, state_manager, mock_player):
+        self._dlna_player(mock_player, state_manager)
+        type(mock_player.client).capabilities = PropertyMock(
+            return_value={"supports_dlna_out": True, "supports_audio_output": True}
+        )
+        mock_player._audio_output_status = {"hardware": "2", "source": "0", "audiocast": "1"}
+        mock_player._last_audio_output_check = time.time() - 61
+        mock_player._last_dlna_out_check = time.time() - 5
+        mock_player.get_audio_output_status = AsyncMock(return_value=mock_player._audio_output_status)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+
+        mock_player._refresh_dlna_renderers.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_refresh_skips_trigger_out_when_unsupported(self, state_manager, mock_player):
         """Test refresh does not fetch trigger when supports_trigger_out is false."""

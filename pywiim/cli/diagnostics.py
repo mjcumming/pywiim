@@ -23,6 +23,7 @@ from typing import Any
 
 from ..api.ble_remote import REMOTE_VOLUME_STEPS, build_ble_remote_state
 from ..api.constants import API_ENDPOINT_GET_DIGITAL_FILTER_TYPES
+from ..api.dlna_out import mask_dlna_ids_in_text
 from ..api.misc import parse_digital_filter_types
 from ..client import WiiMClient
 from ..exceptions import WiiMError
@@ -70,6 +71,7 @@ class DeviceDiagnostics:
         await self._gather_debug_info()
         await self._gather_discovered_api_info()
         await self._gather_ble_remote_info()
+        await self._gather_dlna_out_info()
         await self._test_endpoints()
         await self._test_features()
 
@@ -273,6 +275,39 @@ class DeviceDiagnostics:
                 "error_type": type(err).__name__,
             }
             print(f"   ⚠ Remote state: {type(err).__name__}")
+
+    async def _gather_dlna_out_info(self) -> None:
+        """Add the DLNA Out section when the speaker supports it (read-only, ADR 026).
+
+        Parsed renderers only: ids are masked, names kept, no volume and no raw body. Nothing is
+        enabled, disabled or scanned.
+        """
+        if not self.client._capabilities_detected:
+            await self.client._detect_capabilities()
+        if self.client.capabilities.get("supports_dlna_out") is not True:
+            return
+
+        print("\n📡 Reading DLNA Out renderers...")
+        try:
+            renderers = await self.client.get_dlna_renderers()
+            if renderers is None:
+                self.report["dlna_out"] = {"supported": True, "error": "unreadable"}
+                print("   ⚠ DLNA Out: unreadable")
+                return
+            self.report["dlna_out"] = {
+                "supported": True,
+                "renderer_count": len(renderers),
+                "selected_count": sum(1 for r in renderers if r.selected),
+                "renderers": [r.diagnostics_dict() for r in renderers],
+            }
+            print(f"   ✓ DLNA Out: {len(renderers)} renderer(s), {sum(1 for r in renderers if r.selected)} selected")
+        except Exception as err:
+            self.report["dlna_out"] = {
+                "supported": True,
+                "error": mask_dlna_ids_in_text(str(err)),
+                "error_type": type(err).__name__,
+            }
+            print(f"   ⚠ DLNA Out: {type(err).__name__}")
 
     async def _test_endpoints(self) -> None:
         """Test various API endpoints."""
@@ -1278,6 +1313,7 @@ Examples:
             await diagnostics._gather_device_info()
             await diagnostics._gather_discovered_api_info()
             await diagnostics._gather_ble_remote_info()
+            await diagnostics._gather_dlna_out_info()
         else:
             await diagnostics.run_full_diagnostic()
             diagnostics.print_report()
