@@ -14,6 +14,7 @@ A device is on the list when there's a record of it working: a maintainer's own 
 | Audio Pro | A10 MkII | not recorded | not recorded | Audio Pro MkII | Line-in switching and EQ presets ([wiim#187](https://github.com/mjcumming/wiim/issues/187)) |
 | Arylic | H50 | not recorded | `4.6.529755` | Arylic | Audio output reads, noted in [API design patterns](../design/API_DESIGN_PATTERNS.md) |
 | Arylic | Up2Stream Amp V4 | `UP2STREAM_AMP_V4` | `4.6.415145` | Arylic | Audio output not supported, noted in [API design patterns](../design/API_DESIGN_PATTERNS.md) |
+| ArtSound | Smart Stream 2 | `Huan_HI8` | `4.6.415145` | LinkPlay generic | HDMI in the source list and selectable; a Network selection does not stick while the TV plays ([pywiim#48](https://github.com/mjcumming/pywiim/issues/48)) |
 | Edifier | MS50A | `EDIFIER MS50A` | `Linkplay.4.6.430230` | LinkPlay generic | Setup and playback ([wiim#275](https://github.com/mjcumming/wiim/issues/275)) |
 
 ## Handled in code, with no record here yet
