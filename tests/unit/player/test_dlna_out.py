@@ -107,6 +107,28 @@ class TestPlayerState:
         assert _selected(player)[FAKE_ID_TV] is False
 
     @pytest.mark.asyncio
+    async def test_same_id_with_changed_name_is_the_same_renderer(self, mock_client):
+        """The name is a label the user can change; the id is the key. Selection survives a rename."""
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        renamed = {"outputs": [{**LIST_ONE["outputs"][0], "name": "[AV] Living Room"}]}
+        _answer(mock_client, renamed)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_renderers == (DlnaRenderer(FAKE_ID_RECEIVER, "[AV] Living Room", "Upnp", True),)
+        player._on_state_changed.assert_called_once()  # the name changed, so the state changed
+
+    @pytest.mark.asyncio
+    async def test_write_after_rename_keeps_the_new_name(self, mock_client):
+        player = _make_player(mock_client)
+        _answer(mock_client, {"outputs": [{**LIST_ONE["outputs"][0], "name": "[AV] Living Room", "selected": False}]})
+        await player._refresh_dlna_renderers()
+        _answer(mock_client, OK_REPLY)
+        await player.enable_dlna_renderer(FAKE_ID_RECEIVER)
+        assert player.dlna_renderers == (DlnaRenderer(FAKE_ID_RECEIVER, "[AV] Living Room", "Upnp", True),)
+
+    @pytest.mark.asyncio
     async def test_failed_read_keeps_previous_list_and_does_not_notify(self, mock_client):
         player = _make_player(mock_client)
         _answer(mock_client, LIST_ONE)
