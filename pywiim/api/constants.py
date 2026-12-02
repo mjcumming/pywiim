@@ -497,6 +497,9 @@ API_ENDPOINT_REMOTE_VOLUME_STEP_SET = "/httpapi.asp?command=set_remote_volume_st
 #   "active" is the app toggle. Read-only here; the toggle itself, the speaker scan and the transcode
 #   settings are deliberately not modelled (ADR 026, ADR 023).
 API_ENDPOINT_STREAM_SERVICES_CAPABILITY = "/httpapi.asp?command=streamServicesCapability"
+# Name of the current output while the speaker casts ("audiocast": 1 in the output status). It is
+# not a hardware mode: the speaker keeps reporting its hardware output and has no mode number for it.
+AUDIO_OUTPUT_NAME_DLNA_OUT = "DLNA Out"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST = "/httpapi.asp?command=audio_cast:get_speaker_list"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE = "/httpapi.asp?command=audio_cast:speaker_enable:"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE = "/httpapi.asp?command=audio_cast:speaker_disable:"
@@ -776,6 +779,7 @@ __all__ = [
     "API_ENDPOINT_SUBWOOFER_STATUS",
     "API_ENDPOINT_SUBWOOFER_SET",
     "API_ENDPOINT_BLE_REMOTE_STATUS",
+    "AUDIO_OUTPUT_NAME_DLNA_OUT",
     "API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST",
     "API_ENDPOINT_STREAM_SERVICES_CAPABILITY",
     "API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE",

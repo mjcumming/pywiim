@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from ..api.constants import OUTPUT_CHANNEL_MAP
+from ..api.constants import AUDIO_OUTPUT_NAME_DLNA_OUT, OUTPUT_CHANNEL_MAP
 from ..device_capabilities import filter_plm_inputs, get_device_inputs, get_device_output_modes
 from ..metadata import is_valid_image_url, is_valid_metadata_value
 from ..normalize import HARDWARE_SOURCE_KEYS as _HARDWARE_SOURCE_KEYS
@@ -1434,6 +1434,13 @@ class PlayerProperties:
             if source == 1 or source == "1":
                 return "Bluetooth Out"
 
+            # DLNA Out via the audiocast field (ADR 026). The speaker keeps reporting its hardware
+            # output while it casts. A WiiM Pro Plus never set source and audiocast together: it ends
+            # casting when Bluetooth connects and drops Bluetooth when a renderer is enabled. Checking
+            # Bluetooth first is a safeguard for a speaker that reports both.
+            if self.is_audio_cast_active:
+                return AUDIO_OUTPUT_NAME_DLNA_OUT
+
             # Mode 7 is overloaded (wiim #270): Amp Ultra HDMI Out vs Sound/Sound Lite
             # Speaker Out (AUDIO_OUTPUT_SPEAKER_MODE). Catalog outputs decide.
             if mode_int == 7:
@@ -1628,6 +1635,9 @@ class PlayerProperties:
         The generic "Bluetooth Out" option is never shown - only specific
         paired Bluetooth devices from history are included.
 
+        "DLNA Out" is appended while the speaker casts to a DLNA renderer
+        (``is_audio_cast_active``), and only then.
+
         Returns:
             List of output names. Bluetooth devices are prefixed with "BT: "
 
@@ -1654,6 +1664,11 @@ class PlayerProperties:
         # Add paired Bluetooth output devices
         for device in bt_devices:
             outputs.append(f"BT: {device['name']}")
+
+        # DLNA Out (ADR 026) is listed only while the speaker casts, so the current output is always
+        # in the list. It cannot be selected to start casting: enable_dlna_renderer() does that.
+        if self.is_audio_cast_active:
+            outputs.append(AUDIO_OUTPUT_NAME_DLNA_OUT)
 
         return outputs
 

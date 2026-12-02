@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..api.audio_settings import channel_mode_value
-from ..api.constants import API_ENDPOINT_GET_CHANNEL_BALANCE, CHANNEL_MODE_MAP
+from ..api.constants import API_ENDPOINT_GET_CHANNEL_BALANCE, AUDIO_OUTPUT_NAME_DLNA_OUT, CHANNEL_MODE_MAP
 from ..capabilities import _channel_balance_probe_success
 from ..exceptions import WiiMError, WiiMResponseError
 from ..normalize import canonical_source_key, source_rename_reverse
@@ -314,6 +314,7 @@ class AudioConfiguration:
           "Speaker Out", "HDMI Out", "USB Out"
         - BT devices: "BT: Device Name" (must be already paired)
         - "Bluetooth Out": Activates last connected BT device
+        - "DLNA Out": listed only while the speaker casts; selecting it then does nothing
 
         When selecting a BT device:
         1. Connects to the specific device (this automatically activates BT output mode)
@@ -322,7 +323,8 @@ class AudioConfiguration:
             output: Output name from available_outputs list
 
         Raises:
-            ValueError: If output name is not recognized or device not paired
+            ValueError: If output name is not recognized or device not paired, or if
+                "DLNA Out" is selected while the speaker is not casting
 
         Example:
             # Select hardware output
@@ -362,6 +364,15 @@ class AudioConfiguration:
             # Find the last connected device (ct=1) or first in list
             last_device = next((d for d in bt_devices if d.get("connected")), bt_devices[0])
             await self.player.connect_bluetooth_device(last_device["mac"])
+
+        elif output.lower() == AUDIO_OUTPUT_NAME_DLNA_OUT.lower():
+            # DLNA Out (ADR 026) is the current output while the speaker casts; selecting it then
+            # changes nothing. It cannot start casting, because that needs a renderer.
+            if not self.player.is_audio_cast_active:
+                raise ValueError(
+                    "DLNA Out cannot be selected as an output. Turn on a DLNA renderer with "
+                    "enable_dlna_renderer() to start casting."
+                )
 
         else:
             # It's a hardware output mode (Line Out, Optical Out, Speaker Out, etc.)

@@ -454,7 +454,9 @@ player.is_audio_cast_active                      # separate flag: casting is on 
   the old id is then rejected with `{"code": -1}`). Use the id from the latest list for every write
   and do not persist it. No field in the list is guaranteed permanent.
 - Only renderers the speaker lists right now are in `dlna_renderers`. A TV that is off is absent and
-  comes back when it is listed again. Treat a missing id as "unavailable", not "removed".
+  comes back when it is listed again. Treat a missing id as "unavailable", not "removed". A TV stays
+  listed for a while after it is switched off, and is listed again by itself after it is switched on,
+  with no scan (WiiM Pro Plus, app closed; not timed).
 - `enable_dlna_renderer` / `disable_dlna_renderer`: `ValueError` for an id with characters other than
   `A-Z a-z 0-9 _ -` (nothing sent), `WiiMError` if unsupported, `WiiMRequestError` unless the device
   answers `{"code":0}` (state unchanged, and the next regular refresh re-reads the state at once). On
@@ -463,6 +465,16 @@ player.is_audio_cast_active                      # separate flag: casting is on 
 - `refresh()` reads the list about every 60 seconds while the toggle is on (one small request a minute
   on a supporting speaker), and the toggle every 5 minutes while it is off. Both are read on a full
   refresh, and early after a write or when `audiocast` changes.
+- **The output list.** While the speaker casts (`is_audio_cast_active`), `audio_output_mode` is
+  `"DLNA Out"` and `available_outputs` ends with `"DLNA Out"`. The speaker itself keeps reporting its
+  hardware output; the WiiM Home app shows "DLNA Out" as the active output in the same way. While the
+  speaker is not casting, `"DLNA Out"` is not in the list. `select_output("DLNA Out")` does nothing
+  while casting and raises `ValueError` otherwise: casting starts from a renderer
+  (`enable_dlna_renderer`), not from the output list. Selecting a hardware output ends casting, as on
+  the device. Bluetooth output and DLNA Out exclude each other on the speaker: connecting a Bluetooth
+  device ends casting, and enabling a renderer drops Bluetooth (WiiM Pro Plus). Should a speaker
+  report both, `audio_output_mode` stays `"Bluetooth Out"`. `audio_output_mode_int` keeps the hardware mode number. No extra request:
+  `audiocast` comes with the output status that is already read.
 - Gate switches on `player.supports_dlna_out`, and show `dlna_out_enabled is False` as "turned off in the
   WiiM Home app". Renderer ids are masked in diagnostics.
 
@@ -837,7 +849,7 @@ player.shuffle  # bool | None
 player.repeat  # str | None ("one", "all", "off")
 player.queue_position  # int | None — HTTP plicurr, or PlayQueue overlay when empty
 player.queue_count  # int | None — HTTP plicount, or PlayQueue overlay when empty
-player.audio_output_mode  # str | None — current hardware mode name (model-specific)
+player.audio_output_mode  # str | None — current output name (model-specific); "Bluetooth Out" / "DLNA Out" while active
 ```
 
 #### UPnP Health Properties
@@ -1054,7 +1066,7 @@ await player.disconnect_bluetooth_device()
 await player.get_bluetooth_pair_status()  # Returns dict[str, Any]
 await player.scan_for_bluetooth_devices(duration: int = 3)  # Returns list[dict[str, Any]]
 
-# Output selection (hardware modes + paired BT devices)
+# Output selection (hardware modes + paired BT devices; "DLNA Out" is added while the speaker casts)
 outputs = player.available_outputs  # Returns list[str]
 bt_devices = player.bluetooth_output_devices  # Returns list[dict[str, str]]
 await player.audio.select_output("Optical Out")  # Hardware mode
@@ -1767,7 +1779,7 @@ await player.audio.select_output("BT: Sony Speaker")
 await player.audio.select_output("BT: JBL Headphones")
 
 # Check current output
-current_mode = player.audio_output_mode  # e.g., "Optical Out"
+current_mode = player.audio_output_mode  # e.g., "Optical Out"; "DLNA Out" while the speaker casts
 is_bt_active = player.is_bluetooth_output_active  # True if BT output mode is active
 is_casting = player.is_audio_cast_active  # True if audiocast is 1 (DLNA Out)
 ```

@@ -1,7 +1,7 @@
 # ADR 026: DLNA Out — Toggle, Capability, Renderer List, Enable/Disable, Cadence, and Identity
 
 ## Status
-Accepted - 2026-11-30
+Accepted - 2026-11-30. Section 7 (the output list) added 2026-12-02.
 
 ## Context
 
@@ -13,9 +13,11 @@ What the device does (WiiM Pro Plus, firmware `Linkplay.4.8.833841`; other model
 - **Toggle off.** `audio_cast:get_speaker_list`, `speaker_enable` and the scan command all answer the plain text `Failed`.
 - **Toggle just turned on** (measured with the app closed, no scan sent): `Failed` at +0.1 s, a real empty list `{"outputs": []}` at +2.1 s, the renderer listed at +4.3 s. The list therefore fills by itself. The roughly 30 s seen in an app capture came from the app: it calls the scan command every 5 s while its DLNA Out screen is open.
 - Every command needs the `audio_cast:` prefix. `get_speaker_list` without it is `unknown command`.
-- `audio_cast:get_speaker_list` returns `{"outputs": [{"id", "name", "type", "selected", "volume", ...}]}`. Several renderers can be `selected` at once; enabling one does not disable another. A TV is listed only while it is on; a receiver is listed in standby. The `volume` value varies (0, 30, 32, 100) and is not kept.
+- `audio_cast:get_speaker_list` returns `{"outputs": [{"id", "name", "type", "selected", "volume", ...}]}`. Several renderers can be `selected` at once; enabling one does not disable another. A TV is listed only while it is on; a receiver is listed in standby. With the WiiM Home app fully closed (2026-12-02, seen through Home Assistant): after the TV was switched off, its renderer stayed listed for a while before it dropped out of the list; after the TV was switched on, it was listed again by itself, with no scan sent by the app or by pywiim. Neither was timed; the drop after switching off took noticeably longer than the return after switching on. The `volume` value varies (0, 30, 32, 100) and is not kept.
 - `audio_cast:speaker_enable:<id>` and `audio_cast:speaker_disable:<id>` answer `{"code":0}`. An unknown id answers `{"code":-1}`. Repeating the same command answers `{"code":0}` again. The list and `audiocast` in `getNewAudioOutputHardwareMode` changed in the same second as the command. The app reads the list back right after each of them.
 - Selecting a hardware output while casting ends casting: `selected` goes to false and `audiocast` to 0 at once.
+- **The output list in the WiiM Home app** (app captures, 2026-12-02). The list is Optical / Line Out / COAX / Bluetooth Out / DLNA Out, and the app treats the entries as exclusive. The app shows "DLNA Out" as the active output from `"audioCast":"1"` in `getActiveSoundCardOutputMode`, the way it shows "Bluetooth Out" from `btSource`. The speaker itself still reports its hardware output there, and `getSoundCardModeSupportList` has no DLNA mode. Picking Line Out sends only the hardware mode command. Tapping the DLNA Out row sends no enable: the app reads, scans and opens the renderer list.
+- **Bluetooth output and DLNA Out exclude each other on the speaker** (2026-12-02, driven from Home Assistant). While casting to one renderer, a paired Bluetooth speaker was selected: `{"hardware":"2","source":"1","audiocast":"0"}` and the renderer `selected: false`, so the speaker ended casting by itself (done twice). While on Bluetooth output, the renderer was enabled: `{"hardware":"2","source":"0","audiocast":"1"}`, the Bluetooth speaker `"ct": 0` in `getbthistory`, and sound on the receiver only, so the speaker dropped Bluetooth by itself. `source` 1 and `audiocast` 1 together were never seen.
 - A plain-text reply (`unknown command`, `Failed`) arrives as `ApiResponse(parsed=None, raw=...)`; `_request` does not raise ([wiim#332](https://github.com/mjcumming/wiim/issues/332) was the same trap).
 
 ## Decision
@@ -23,7 +25,7 @@ What the device does (WiiM Pro Plus, firmware `Linkplay.4.8.833841`; other model
 ### 1. Surface
 - `DlnaRenderer(id, name, type, selected)`, `Player.dlna_renderers` (`tuple | None`), `Player.dlna_out_enabled` (`bool | None`), `Player.supports_dlna_out`, `Player.enable_dlna_renderer(id)`, `Player.disable_dlna_renderer(id)`, `Player.get_dlna_renderers()`. The client has the reads and writes, a tri-state `read_dlna_renderers()` (`ok` / `failed` / `unreadable`) and `get_dlna_out_active()`.
 - **Not modelled, documented only:** the app toggle command (a set-and-forget setting, [ADR 023](023-daily-use-surface.md); `dlna_out_enabled` is read-only), the speaker scan, the transcode settings (`speaker_get/set_transcode_profile`, `speaker_get/set_transcode_buffer_time`: playback latency Low/Medium/High and the codec), the renderer volume (stays in the app, and it varies), and the `has_password` / `requires_auth` / `needs_auth_key` flags (always false so far, meaning unknown). `Player.is_audio_cast_active` stays the separate "casting is on" flag ([wiim#331](https://github.com/mjcumming/wiim/issues/331)). A unit test fails if the toggle command, the scan command or the transcode setters appear under `pywiim/`.
-- **No scan.** The app scans every 5 s while its screen is open, but the list fills on its own within about 4 s after a toggle-on, so v1 does not scan. Whether a renderer that appears later (a TV switched on while the toggle is already on) is listed without a scan is not tested.
+- **No scan.** The app scans every 5 s while its screen is open, but the list fills on its own within about 4 s after a toggle-on, so v1 does not scan. A renderer that appears later is listed without a scan as well: a TV switched on while the toggle was already on came back into the list by itself, with the app closed (see Context).
 
 ### 2. Capability: `supports_dlna_out` (read-only probe), gated by device class
 - Detected in `WiiMCapabilities.detect_capabilities()` ([ADR 016](016-connect-time-read-only-capability-probes.md), [ADR 018](018-capabilities-dict-source-of-truth.md)): for devices with `is_wiim_device`, one read of `streamServicesCapability`. An `AudioCast` entry, with the toggle on or off, is `True`. A valid reply without the entry, `unknown command` or an unexpected body is `False`. A transient error is `None` (inconclusive); the first good list read sets `True`. Other devices are `False` and receive no request.
@@ -55,8 +57,21 @@ What the device does (WiiM Pro Plus, firmware `Linkplay.4.8.833841`; other model
 ### 6. Privacy
 - Renderer ids are masked in `diagnostics_dict()`, the player diagnostics and `wiim-diagnostics` (`XXXXXXXXX`, length only), and in the CLI's error text. Names are kept (they say "TV or receiver" in a bug report, and a PC hostname can appear; mask it before sharing if that matters). The raw `get_speaker_list` body is never stored or logged, and the volume is not in the model.
 
+### 7. The output list
+- While `audiocast` is 1, `Player.audio_output_mode` returns `"DLNA Out"` and `Player.available_outputs` ends with `"DLNA Out"`. This sits next to the existing Bluetooth override (`source` 1 gives `"Bluetooth Out"`), and it uses the output status that is already read, so it adds no request.
+- `"DLNA Out"` is listed **only while casting**. The current output is then always in the list, and the list never offers an entry that cannot be selected. Casting starts from a renderer (`enable_dlna_renderer`), as in the app, where the DLNA Out row only opens the renderer list.
+- `select_output("DLNA Out")` sends nothing while casting and raises `ValueError` otherwise. Selecting a hardware output is unchanged: the speaker ends casting by itself.
+- **Bluetooth is checked first, as a safeguard.** On the tested speaker the two flags are never set together (see Context), so the order decides nothing there. Should another model or firmware report `source` 1 and `audiocast` 1 at once, the result is `"Bluetooth Out"`, which is what pywiim returned before this change.
+- Selecting a `BT: …` output while casting, and enabling a renderer while on Bluetooth output, need no extra command from pywiim: the speaker ends the other one itself.
+- `audio_output_mode_int` keeps the hardware mode number; DLNA Out has none. `available_output_modes` (hardware modes only) is unchanged.
+- Timing: after `enable_dlna_renderer` / `disable_dlna_renderer` the output status is due on the next refresh, so `audio_output_mode` follows one refresh after the renderer state. Casting started or stopped in the app shows within about 60 seconds.
+- Checked through pywiim on the WiiM Pro Plus (2026-12-02, refresh every 5 s, a TV and a receiver listed): after an enable, `"DLNA Out"` was current and last in the list on the next refresh; with a second renderer turned on and off again it stayed current; after the last disable the hardware output was back on the next refresh and `"DLNA Out"` had left the list; `select_output("Line Out")` while casting gave `"Line Out"` and every renderer off right after the call.
+- Rejected: listing `"DLNA Out"` always (an entry that fails unless the speaker already casts), and one entry per renderer as with `BT: …` (several renderers can be on at once, and the list has one current value).
+
 ## Consequences
 - Integrations gate switches on `player.supports_dlna_out`, build one per id in `player.dlna_renderers`, treat a missing id as unavailable, and can show `dlna_out_enabled is False` as "DLNA Out is off in the WiiM Home app".
 - Cost, stated: one request a minute on supporting WiiM-class speakers whose toggle is on, one per 5 minutes while it is off; none on other devices after connect.
 - The gate is a device class, an accepted deviation from ADR 003 rule 4, documented here.
-- **Not tested:** other models and firmware, the command on non-WiiM devices, non-numeric ids, a selected renderer that powers off, a TV that is switched on while the toggle is already on (listed without scans), the size of the `streamServicesCapability` reply, and the cause of the id change.
+- An integration whose output select passes `available_outputs` through and matches `audio_output_mode` against it shows "DLNA Out" while casting with no code of its own.
+- Bluetooth output against DLNA Out is tested on one model and firmware (WiiM Pro Plus, `Linkplay.4.8.833841`): the speaker never reported both.
+- **Not tested:** other models and firmware, the command on non-WiiM devices, non-numeric ids, a selected renderer that powers off, the size of the `streamServicesCapability` reply, and the cause of the id change.
