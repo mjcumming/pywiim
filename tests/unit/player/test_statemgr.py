@@ -864,6 +864,41 @@ class TestStateManager:
 
         mock_player._refresh_dlna_renderers.assert_awaited_once()
 
+    def _settling_player(self, mock_player, state_manager, *, settle_until):
+        """Both reads are fresh by the clock; only the settling window can make them due."""
+        self._dlna_player(mock_player, state_manager)
+        type(mock_player.client).capabilities = PropertyMock(
+            return_value={"supports_dlna_out": True, "supports_audio_output": True}
+        )
+        mock_player._audio_output_status = {"hardware": "2", "source": "0", "audiocast": "0"}
+        mock_player._last_audio_output_check = time.time() - 5
+        mock_player._last_dlna_out_check = time.time() - 5
+        mock_player._dlna_out_enabled = True
+        mock_player._dlna_out_settle_until = settle_until
+        mock_player.get_audio_output_status = AsyncMock(return_value=mock_player._audio_output_status)
+
+    @pytest.mark.asyncio
+    async def test_settling_window_reads_list_and_output_status_on_every_refresh(self, state_manager, mock_player):
+        """After DLNA Out is turned on the speaker needs a while to list and resume the renderer."""
+        self._settling_player(mock_player, state_manager, settle_until=time.time() + 20)
+        for _ in range(2):
+            with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+                mock_groupops.return_value._synchronize_group_state = AsyncMock()
+                await state_manager.refresh(full=False)
+
+        assert mock_player._refresh_dlna_renderers.await_count == 2
+        assert mock_player.get_audio_output_status.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_after_the_settling_window_the_reads_are_back_on_the_clock(self, state_manager, mock_player):
+        self._settling_player(mock_player, state_manager, settle_until=time.time() - 1)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=False)
+
+        mock_player._refresh_dlna_renderers.assert_not_awaited()
+        mock_player.get_audio_output_status.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_unchanged_audiocast_does_not_make_the_list_due(self, state_manager, mock_player):
         self._dlna_player(mock_player, state_manager)

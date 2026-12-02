@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
@@ -17,6 +18,8 @@ from tests.unit.dlna_out_fixtures import (
     ENDPOINT_ENABLE,
     ENDPOINT_LIST,
     ENDPOINT_SERVICES,
+    ENDPOINT_TOGGLE_OFF,
+    ENDPOINT_TOGGLE_ON,
     FAKE_ID_PC,
     FAKE_ID_RECEIVER,
     FAKE_ID_TV,
@@ -474,7 +477,7 @@ class TestPlayerWrites:
     async def test_failed_write_says_the_toggle_is_off(self, mock_client):
         player = await self._player_with_list(mock_client)
         mock_client._request = AsyncMock(return_value=FAILED)
-        with pytest.raises(WiiMRequestError, match="DLNA Out is turned off in the WiiM Home app"):
+        with pytest.raises(WiiMRequestError, match=r"^DLNA Out is turned off \("):
             await player.enable_dlna_renderer(FAKE_ID_RECEIVER)
 
     @pytest.mark.asyncio
@@ -507,7 +510,167 @@ class TestPlayerWrites:
         mock_client._request.assert_not_awaited()
 
 
+PLAIN_OK = ApiResponse(parsed=None, raw="OK")
+
+
+class TestPlayerToggle:
+    """set_dlna_out_enabled: the "Enable DLNA Out" toggle (ADR 026 section 8)."""
+
+    async def _casting_player(self, mock_client):
+        player = _make_player(mock_client)
+        _answer(mock_client, LIST_ONE)
+        await player._refresh_dlna_renderers()
+        player._on_state_changed.reset_mock()
+        player._last_dlna_out_check = 123.0
+        player._last_audio_output_check = 123.0
+        mock_client._request = AsyncMock(return_value=PLAIN_OK)
+        return player
+
+    async def _off_player(self, mock_client):
+        player = _make_player(mock_client)
+        _route(mock_client, list_reply=FAILED, services_reply=SERVICES_OFF)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is False
+        player._on_state_changed.reset_mock()
+        player._last_dlna_out_check = 123.0
+        player._last_audio_output_check = 123.0
+        mock_client._request = AsyncMock(return_value=PLAIN_OK)
+        return player
+
+    @pytest.mark.asyncio
+    async def test_off_updates_locally_notifies_and_sends_one_request(self, mock_client):
+        player = await self._casting_player(mock_client)
+        await player.set_dlna_out_enabled(False)
+        mock_client._request.assert_awaited_once_with(ENDPOINT_TOGGLE_OFF)
+        assert player.dlna_out_enabled is False
+        assert player.dlna_renderers == ()
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_off_marks_the_output_status_due_and_opens_no_window(self, mock_client):
+        """Turning it off ends casting, so audiocast is re-read on the next refresh."""
+        player = await self._casting_player(mock_client)
+        before = time.time()
+        await player.set_dlna_out_enabled(False)
+        assert player._last_audio_output_check == 0
+        assert player._last_dlna_out_check >= before  # nothing to read while off
+        assert player._dlna_out_settle_until == 0
+
+    @pytest.mark.asyncio
+    async def test_on_updates_locally_notifies_and_sends_one_request(self, mock_client):
+        player = await self._off_player(mock_client)
+        await player.set_dlna_out_enabled(True)
+        mock_client._request.assert_awaited_once_with(ENDPOINT_TOGGLE_ON)
+        assert player.dlna_out_enabled is True
+        assert player.dlna_renderers == ()  # the speaker lists them again a few seconds later
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_on_marks_both_reads_due_and_opens_the_settling_window(self, mock_client):
+        player = await self._off_player(mock_client)
+        before = time.time()
+        await player.set_dlna_out_enabled(True)
+        assert player._last_dlna_out_check == 0
+        assert player._last_audio_output_check == 0
+        window = PollingStrategy.DLNA_OUT_SETTLE_WINDOW
+        assert before + window <= player._dlna_out_settle_until <= time.time() + window
+
+    @pytest.mark.asyncio
+    async def test_off_closes_an_open_window(self, mock_client):
+        player = await self._off_player(mock_client)
+        await player.set_dlna_out_enabled(True)
+        await player.set_dlna_out_enabled(False)
+        assert player._dlna_out_settle_until == 0
+
+    @pytest.mark.asyncio
+    async def test_on_when_already_on_keeps_the_list_and_does_not_notify(self, mock_client):
+        player = await self._casting_player(mock_client)
+        await player.set_dlna_out_enabled(True)
+        assert _selected(player) == {FAKE_ID_RECEIVER: True}
+        player._on_state_changed.assert_not_called()
+        assert player._dlna_out_settle_until > time.time()
+
+    @pytest.mark.asyncio
+    async def test_on_before_the_first_read_keeps_renderers_unknown(self, mock_client):
+        player = _make_player(mock_client)
+        mock_client._request = AsyncMock(return_value=PLAIN_OK)
+        await player.set_dlna_out_enabled(True)
+        assert player.dlna_out_enabled is True
+        assert player.dlna_renderers is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [True, False])
+    @pytest.mark.parametrize("reply", [FAILED, ApiResponse(parsed=None, raw="unknown command")])
+    async def test_rejected_write_leaves_state_and_marks_it_due(self, mock_client, enabled, reply):
+        player = await self._casting_player(mock_client)
+        mock_client._request = AsyncMock(return_value=reply)
+        with pytest.raises(WiiMRequestError):
+            await player.set_dlna_out_enabled(enabled)
+        assert player.dlna_out_enabled is True
+        assert _selected(player) == {FAKE_ID_RECEIVER: True}
+        player._on_state_changed.assert_not_called()
+        assert player._last_dlna_out_check == 0
+        assert player._dlna_out_settle_until == 0
+        assert mock_client._request.await_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [True, False])
+    async def test_unsupported_raises_and_sends_nothing(self, mock_client, enabled):
+        player = _make_player(mock_client, supported=False)
+        mock_client._request = AsyncMock()
+        with pytest.raises(WiiMError, match="not supported"):
+            await player.set_dlna_out_enabled(enabled)
+        mock_client._request.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_inconclusive_probe_still_sends(self, mock_client):
+        player = _make_player(mock_client, supported=None)
+        mock_client._request = AsyncMock(return_value=PLAIN_OK)
+        await player.set_dlna_out_enabled(True)
+        mock_client._request.assert_awaited_once_with(ENDPOINT_TOGGLE_ON)
+
+    @pytest.mark.asyncio
+    async def test_non_bool_raises_value_error_and_sends_nothing(self, mock_client):
+        player = await self._casting_player(mock_client)
+        mock_client._request = AsyncMock()
+        with pytest.raises(ValueError):
+            await player.set_dlna_out_enabled("off")  # type: ignore[arg-type]
+        mock_client._request.assert_not_awaited()
+        assert player.dlna_out_enabled is True
+
+    @pytest.mark.asyncio
+    async def test_list_read_in_flight_during_the_write_is_dropped(self, mock_client):
+        """A list that was read before "off" was accepted must not bring the renderers back."""
+        player = await self._casting_player(mock_client)
+
+        async def request(endpoint, **kwargs):
+            if endpoint == ENDPOINT_LIST:
+                await player.set_dlna_out_enabled(False)  # the write lands while the read is in flight
+                return ApiResponse(parsed=LIST_ONE, raw=None)
+            return PLAIN_OK
+
+        mock_client._request = AsyncMock(side_effect=request)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_out_enabled is False
+        assert player.dlna_renderers == ()
+
+    @pytest.mark.asyncio
+    async def test_resume_after_on_is_read_from_the_speaker(self, mock_client):
+        """The speaker lists the renderer again, still selected; pywiim only reads that."""
+        player = await self._off_player(mock_client)
+        await player.set_dlna_out_enabled(True)
+        _route(mock_client, list_reply=LIST_EMPTY, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert player.dlna_renderers == ()
+        _route(mock_client, list_reply=LIST_ONE, services_reply=SERVICES_ON)
+        await player._refresh_dlna_renderers()
+        assert _selected(player) == {FAKE_ID_RECEIVER: True}
+
+
 class TestPollingStrategy:
+    def test_settling_window_is_30_seconds(self):
+        assert PollingStrategy.DLNA_OUT_SETTLE_WINDOW == 30.0
+
     def test_every_60_seconds(self):
         strategy = PollingStrategy({})
         assert strategy.should_fetch_dlna_out(0, True, now=1000.0) is True

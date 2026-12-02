@@ -298,7 +298,7 @@ class DeviceDiagnostics:
                     "selected_count": 0,
                     "renderers": [],
                 }
-                print("   ✓ DLNA Out: switched off in the WiiM Home app")
+                print("   ✓ DLNA Out: turned off")
                 return
             result = await self.client.read_dlna_renderers()
             if result.status == "unreadable":

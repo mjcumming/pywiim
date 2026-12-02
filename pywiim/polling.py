@@ -70,6 +70,11 @@ class PollingStrategy:
     BLE_REMOTE_IDENTITY_INTERVAL = 300.0
     # While DLNA Out is switched off in the WiiM Home app only the toggle is re-read, rarely
     DLNA_OUT_DISABLED_INTERVAL = 300.0
+    # After DLNA Out is turned on with set_dlna_out_enabled(), the speaker needs a while to list its
+    # renderers and resume casting. During this window every refresh reads the list and the output
+    # status. 30 s is a margin: a renderer was listed 3-4 s after "on" with the app closed, and two
+    # renderers were both listed within 7 s (ADR 026 section 8).
+    DLNA_OUT_SETTLE_WINDOW = 30.0
     METADATA_CHECK_INTERVAL = 1.0  # Check for track changes
 
     # Legacy device intervals (longer for older devices)

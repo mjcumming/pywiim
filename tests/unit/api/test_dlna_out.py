@@ -24,6 +24,8 @@ from tests.unit.dlna_out_fixtures import (
     ENDPOINT_ENABLE,
     ENDPOINT_LIST,
     ENDPOINT_SERVICES,
+    ENDPOINT_TOGGLE_OFF,
+    ENDPOINT_TOGGLE_ON,
     FAKE_ID_PC,
     FAKE_ID_RECEIVER,
     FAKE_ID_TV,
@@ -296,9 +298,9 @@ class TestClientWrites:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("method", ["enable_dlna_renderer", "disable_dlna_renderer"])
-    async def test_failed_means_turned_off_in_the_app(self, mock_client, method):
+    async def test_failed_means_turned_off(self, mock_client, method):
         mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="Failed"))
-        with pytest.raises(WiiMRequestError, match="DLNA Out is turned off in the WiiM Home app") as excinfo:
+        with pytest.raises(WiiMRequestError, match=r"^DLNA Out is turned off \(") as excinfo:
             await getattr(mock_client, method)(FAKE_ID_RECEIVER)
         assert FAKE_ID_RECEIVER not in str(excinfo.value)
 
@@ -323,6 +325,61 @@ class TestClientWrites:
         mock_client._request = AsyncMock(side_effect=WiiMRequestError("boom"))
         with pytest.raises(WiiMRequestError):
             await mock_client.disable_dlna_renderer(FAKE_ID_RECEIVER)
+
+
+class TestClientToggleWrite:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("active", "endpoint"), [(True, ENDPOINT_TOGGLE_ON), (False, ENDPOINT_TOGGLE_OFF)])
+    async def test_sends_exact_endpoint_and_accepts_plain_ok(self, mock_client, active, endpoint):
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="OK"))
+        assert await mock_client.set_dlna_out_active(active) is None
+        mock_client._request.assert_awaited_once_with(endpoint)
+
+    @pytest.mark.asyncio
+    async def test_ok_with_whitespace_is_accepted(self, mock_client):
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw=" OK\n"))
+        await mock_client.set_dlna_out_active(True)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("active", [True, False])
+    @pytest.mark.parametrize(
+        "response",
+        [
+            ApiResponse(parsed=None, raw="Failed"),
+            ApiResponse(parsed=None, raw="unknown command"),
+            ApiResponse(parsed=None, raw="ok"),
+            ApiResponse(parsed=None, raw=""),
+            ApiResponse(parsed=None, raw=None),
+            ApiResponse(parsed={"code": 0}, raw=None),
+            ApiResponse(parsed={"status": "OK"}, raw="OK"),
+            ApiResponse(parsed=["OK"], raw=None),
+        ],
+    )
+    async def test_anything_but_plain_ok_raises(self, mock_client, active, response):
+        mock_client._request = AsyncMock(return_value=response)
+        with pytest.raises(WiiMRequestError, match="DLNA Out could not be turned"):
+            await mock_client.set_dlna_out_active(active)
+
+    @pytest.mark.asyncio
+    async def test_message_says_which_way_and_truncates_the_reply(self, mock_client):
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="x" * 500))
+        with pytest.raises(WiiMRequestError, match="turned off") as excinfo:
+            await mock_client.set_dlna_out_active(False)
+        assert len(str(excinfo.value)) < 200
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("bad", [1, 0, "on", "off", None])
+    async def test_non_bool_raises_value_error_and_sends_nothing(self, mock_client, bad):
+        mock_client._request = AsyncMock()
+        with pytest.raises(ValueError):
+            await mock_client.set_dlna_out_active(bad)
+        mock_client._request.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_transport_error_propagates(self, mock_client):
+        mock_client._request = AsyncMock(side_effect=WiiMRequestError("boom"))
+        with pytest.raises(WiiMRequestError):
+            await mock_client.set_dlna_out_active(True)
 
 
 def _info(**extra):
@@ -424,7 +481,7 @@ class TestCapabilityProbe:
 
 
 class TestSafety:
-    def test_library_source_never_mentions_scan_toggle_or_transcode_commands(self):
+    def test_library_source_never_mentions_scan_or_transcode_commands(self):
         offenders = [
             f"{path.name}: {cmd}"
             for path in PYWIIM_SOURCE.rglob("*.py")

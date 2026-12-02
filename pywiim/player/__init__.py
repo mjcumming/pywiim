@@ -22,6 +22,7 @@ from ..api.subwoofer import SubwooferStatus
 from ..client import WiiMClient
 from ..exceptions import WiiMError, WiiMRequestError, WiiMResponseError
 from ..models import DeviceInfo, PlayerStatus
+from ..polling import PollingStrategy
 from .audio import AudioConfiguration
 from .base import PlayerBase
 from .bluetooth import BluetoothControl
@@ -995,6 +996,45 @@ class Player(PlayerBase):
         self._last_audio_output_check = 0
         self._notify_dlna_out_change(before)
 
+    async def set_dlna_out_enabled(self, enabled: bool) -> None:
+        """Turn DLNA Out on or off ("Enable DLNA Out" in the WiiM Home app).
+
+        Off ends casting: ``dlna_renderers`` becomes ``()`` and the hardware output plays again. On
+        makes the speaker list its renderers again within a few seconds, and a renderer that was
+        selected before resumes casting by itself. ``dlna_out_enabled`` is updated from the accepted
+        command with no read-back. After "on", every refresh for about 30 seconds reads the renderer
+        list and the output status, so the resumed state shows without waiting for the 60 second
+        tier.
+
+        Raises:
+            ValueError: If ``enabled`` is not a bool (nothing is sent).
+            WiiMError: If the speaker does not support DLNA Out.
+            WiiMRequestError: If the device does not answer ``OK``. State is unchanged, and the next
+                regular refresh re-reads it at once.
+        """
+        if not self._dlna_out_possible():
+            raise WiiMError("DLNA Out is not supported on this device")
+        try:
+            await self.client.set_dlna_out_active(enabled)
+        except WiiMRequestError:
+            self._dlna_out_revision += 1
+            self._last_dlna_out_check = 0
+            raise
+        # ADR 002: update from the known outcome. A read that is in flight is older than this write.
+        self._dlna_out_revision += 1
+        before = self._dlna_out_snapshot()
+        now = time.time()
+        self._dlna_out_enabled = enabled
+        self._last_audio_output_check = 0  # audiocast changes when casting ends or resumes
+        if enabled:
+            self._last_dlna_out_check = 0
+            self._dlna_out_settle_until = now + PollingStrategy.DLNA_OUT_SETTLE_WINDOW
+        else:
+            self._dlna_renderers = ()
+            self._last_dlna_out_check = now  # nothing to read while off; the toggle is re-read rarely
+            self._dlna_out_settle_until = 0
+        self._notify_dlna_out_change(before)
+
     async def enable_dlna_renderer(self, renderer_id: str) -> None:
         """Turn DLNA Out on for one renderer; other renderers keep their state.
 
@@ -1005,7 +1045,7 @@ class Player(PlayerBase):
             ValueError: If ``renderer_id`` is not a plain id (nothing is sent).
             WiiMError: If the speaker does not support DLNA Out.
             WiiMRequestError: If the device does not answer ``{"code":0}``; a plain ``Failed`` means
-                "DLNA Out is turned off in the WiiM Home app". State is unchanged, and the next
+                "DLNA Out is turned off". State is unchanged, and the next
                 regular refresh re-reads it at once.
         """
         await self._set_dlna_renderer(renderer_id, True)
@@ -1746,9 +1786,9 @@ class Player(PlayerBase):
     def dlna_out_enabled(self) -> bool | None:
         """Whether "Enable DLNA Out" is on in the WiiM Home app (``AudioCast`` ``active``).
 
-        None when unsupported or not known yet. Read-only: turning it on or off stays in the app (ADR
-        023, ADR 026). While False, ``dlna_renderers`` is an empty tuple and the toggle is re-read
-        about every 5 minutes; turning it on in the app is picked up then.
+        None when unsupported or not known yet. ``set_dlna_out_enabled`` turns it on or off (ADR
+        026). While False, ``dlna_renderers`` is an empty tuple and the toggle is re-read about every
+        5 minutes; turning it on in the app is picked up then.
         """
         if not self._dlna_out_possible():
             return None

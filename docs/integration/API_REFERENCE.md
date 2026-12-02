@@ -420,14 +420,15 @@ and about every 5 minutes when none is paired. Battery can lag after a battery c
 #### DLNA Out (cast to DLNA renderers)
 
 [ADR 026](../design/adr/026-dlna-out-renderers.md). Verified on a WiiM Pro Plus (firmware
-`Linkplay.4.8.833841`); other models are not tested. The "Enable DLNA Out" toggle, scanning for
-renderers, the transcode settings and the renderer volume are not exposed.
+`Linkplay.4.8.833841`); other models are not tested. Scanning for renderers, the transcode settings
+and the renderer volume are not exposed.
 
 ```python
 from pywiim import DlnaRenderer  # frozen dataclass: id, name, type, selected
 
 player.supports_dlna_out   # True: WiiM-class speaker that lists an AudioCast service (toggle on OR off)
-player.dlna_out_enabled    # bool | None: the app's "Enable DLNA Out" toggle (read-only); None = not known yet
+player.dlna_out_enabled    # bool | None: the app's "Enable DLNA Out" toggle; None = not known yet
+await player.set_dlna_out_enabled(True)   # turn the toggle on (False: off, which ends casting)
 
 renderers = player.dlna_renderers  # tuple[DlnaRenderer, ...] | None
 # None: unsupported or not read yet. (): read, none listed, or the toggle is off.
@@ -445,10 +446,18 @@ player.is_audio_cast_active                      # separate flag: casting is on 
 
 - **The toggle.** `dlna_out_enabled` is the `active` flag of the `AudioCast` entry in
   `streamServicesCapability`. While it is `False` the speaker answers plain `Failed` to the list and
-  to enable/disable, `dlna_renderers` is `()`, and a write raises `WiiMRequestError("DLNA Out is turned
-  off in the WiiM Home app")`. pywiim does not turn it on or off (a set-and-forget setting, ADR 023);
-  turning it on in the app is picked up within about 5 minutes. The list fills by itself within a few
-  seconds after the toggle is turned on.
+  to enable/disable, `dlna_renderers` is `()`, and a renderer write raises `WiiMRequestError("DLNA Out
+  is turned off …")`. Turning it on in the app is picked up within about 5 minutes. The list fills by
+  itself within a few seconds after the toggle is turned on.
+- **`set_dlna_out_enabled(enabled)`** writes the toggle. Off ends casting (`dlna_renderers` becomes
+  `()`, `audiocast` 0, sound back on the hardware output). On lists the renderers again, and a
+  renderer that was selected before resumes casting by itself (seen with a receiver and with a TV, one
+  selected at a time, within 3 to 7 seconds after "on"; with nothing selected before, nothing starts). So "on" can start playback on a receiver. `ValueError` for a non-bool (nothing sent),
+  `WiiMError` if unsupported, `WiiMRequestError` unless the device answers plain `OK` (state unchanged,
+  re-read on the next refresh). On success `dlna_out_enabled` is updated at once with no read-back,
+  and the callback fires. After "on", every refresh for 30 seconds
+  (`PollingStrategy.DLNA_OUT_SETTLE_WINDOW`) reads the list and the output status, so the resumed
+  renderer and `audio_output_mode` show without waiting for the 60 second tier.
 - `name` is a display label the user can change on the renderer; the list follows at once. `id` is
   the only key, and only for the current list: the speaker can assign a new id (observed once;
   the old id is then rejected with `{"code": -1}`). Use the id from the latest list for every write
@@ -475,8 +484,8 @@ player.is_audio_cast_active                      # separate flag: casting is on 
   device ends casting, and enabling a renderer drops Bluetooth (WiiM Pro Plus). Should a speaker
   report both, `audio_output_mode` stays `"Bluetooth Out"`. `audio_output_mode_int` keeps the hardware mode number. No extra request:
   `audiocast` comes with the output status that is already read.
-- Gate switches on `player.supports_dlna_out`, and show `dlna_out_enabled is False` as "turned off in the
-  WiiM Home app". Renderer ids are masked in diagnostics.
+- Gate switches on `player.supports_dlna_out`, and show `dlna_out_enabled is False` as "DLNA Out is
+  turned off". Renderer ids are masked in diagnostics.
 
 #### Playback Presets (Radio Stations / Saved Favorites)
 
