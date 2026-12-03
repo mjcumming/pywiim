@@ -1077,6 +1077,8 @@ class StateManager:
                     now=now,
                 )
             )
+            # DLNA Out was just turned on (ADR 026): audiocast follows when casting resumes
+            or now < self.player._dlna_out_settle_until
         )
         if should_fetch_audio_output and audio_output_supported:
             audio_cast_before = self.player.is_audio_cast_active
@@ -1278,14 +1280,20 @@ class StateManager:
         # None (inconclusive) polls audio_cast:get_speaker_list every 60s while the app toggle is on or
         # unknown; while it is known to be off only the toggle is re-read, every 5 minutes. False never
         # polls. A write that was rejected, or an audiocast change, sets the check time to 0, which
-        # makes the state due here.
+        # makes the state due here. After set_dlna_out_enabled(True) it is due on every refresh for
+        # DLNA_OUT_SETTLE_WINDOW seconds.
         if self.player.client.capabilities.get("supports_dlna_out", False) is not False:
             strategy = self._polling_strategy
             revision = self.player._dlna_out_revision
-            if full or (
-                strategy
-                and strategy.should_fetch_dlna_out(
-                    self.player._last_dlna_out_check, True, enabled=self.player._dlna_out_enabled, now=now
+            if (
+                full
+                # The toggle was just turned on: the list fills over the next seconds
+                or now < self.player._dlna_out_settle_until
+                or (
+                    strategy
+                    and strategy.should_fetch_dlna_out(
+                        self.player._last_dlna_out_check, True, enabled=self.player._dlna_out_enabled, now=now
+                    )
                 )
             ):
                 try:

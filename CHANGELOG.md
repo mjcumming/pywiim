@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **DLNA Out toggle** — `Player.set_dlna_out_enabled(True | False)` turns the "Enable DLNA Out" setting of the WiiM Home app on or off. Before, pywiim only read it, and with it off nothing but the app could bring the renderers back. Off ends casting. On lists the renderers again, and a renderer that was selected before resumes casting by itself, so "on" can start playback on a receiver. Only the reply `OK` counts as success; anything else raises `WiiMRequestError`. For 30 seconds after "on", every refresh reads the renderer list and the output status, so the resumed state shows without waiting a minute. Tested on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`), by curl with a receiver and through pywiim with a TV: off while casting, on with the renderer resuming (both listed renderers were back within 7 seconds), and on with nothing selected before, which starts nothing. Not tested: two renderers both selected before "off", a long off period or a restart while off, other models and firmware ([wiim#333](https://github.com/mjcumming/wiim/issues/333)).
+
+### Changed
+
+- **DLNA Out error text** — a renderer command sent while DLNA Out is off now raises `WiiMRequestError("DLNA Out is turned off …")`, without "in the WiiM Home app".
+
+- **DLNA Out in the output list** — while the speaker casts to a DLNA renderer, `Player.audio_output_mode` returns `"DLNA Out"` and `Player.available_outputs` ends with `"DLNA Out"`, as the WiiM Home app shows it. Before, both kept showing the hardware output, which is silent while casting. `"DLNA Out"` is listed only while casting; `select_output("DLNA Out")` does nothing then and raises `ValueError` otherwise, because casting starts from a renderer. Selecting a hardware output ends casting as before. Bluetooth output and DLNA Out exclude each other on the speaker; should a speaker report both, Bluetooth is shown. No extra request. Tested through pywiim on a WiiM Pro Plus (firmware `Linkplay.4.8.833841`) with a TV and a receiver as renderers; Bluetooth against DLNA Out was tested in both directions. Not tested on other models or firmware ([wiim#333](https://github.com/mjcumming/wiim/issues/333)).
+
 ## [3.0.9] - 2026-11-30
 
 ### Added

@@ -494,9 +494,15 @@ API_ENDPOINT_REMOTE_VOLUME_STEP_SET = "/httpapi.asp?command=set_remote_volume_st
 # "Enable DLNA Out" toggle of the WiiM Home app is off (and for ~2 s after it is turned on)
 # speaker_enable:<id> / speaker_disable:<id> → {"code":0}; plain "Failed" while the toggle is off
 # streamServicesCapability → {"streamServices":[...,{"id":"AudioCast","active":true|false},...]}:
-#   "active" is the app toggle. Read-only here; the toggle itself, the speaker scan and the transcode
-#   settings are deliberately not modelled (ADR 026, ADR 023).
+#   "active" is the app's "Enable DLNA Out" toggle.
+# SetStreamServicesCapability:Active:AudioCast / :Deactive:AudioCast → plain "OK": sets that toggle.
+# The speaker scan and the transcode settings are deliberately not modelled (ADR 026, ADR 023).
 API_ENDPOINT_STREAM_SERVICES_CAPABILITY = "/httpapi.asp?command=streamServicesCapability"
+API_ENDPOINT_AUDIO_CAST_SERVICE_ON = "/httpapi.asp?command=SetStreamServicesCapability:Active:AudioCast"
+API_ENDPOINT_AUDIO_CAST_SERVICE_OFF = "/httpapi.asp?command=SetStreamServicesCapability:Deactive:AudioCast"
+# Name of the current output while the speaker casts ("audiocast": 1 in the output status). It is
+# not a hardware mode: the speaker keeps reporting its hardware output and has no mode number for it.
+AUDIO_OUTPUT_NAME_DLNA_OUT = "DLNA Out"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST = "/httpapi.asp?command=audio_cast:get_speaker_list"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE = "/httpapi.asp?command=audio_cast:speaker_enable:"
 API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE = "/httpapi.asp?command=audio_cast:speaker_disable:"
@@ -776,6 +782,9 @@ __all__ = [
     "API_ENDPOINT_SUBWOOFER_STATUS",
     "API_ENDPOINT_SUBWOOFER_SET",
     "API_ENDPOINT_BLE_REMOTE_STATUS",
+    "AUDIO_OUTPUT_NAME_DLNA_OUT",
+    "API_ENDPOINT_AUDIO_CAST_SERVICE_ON",
+    "API_ENDPOINT_AUDIO_CAST_SERVICE_OFF",
     "API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST",
     "API_ENDPOINT_STREAM_SERVICES_CAPABILITY",
     "API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE",

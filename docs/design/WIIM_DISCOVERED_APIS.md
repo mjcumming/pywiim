@@ -220,7 +220,7 @@ app (traffic capture) and by hand.
 | `audio_cast:get_speaker_list` | `client.read_dlna_renderers()` / `get_dlna_renderers()` | `DlnaRenderer` list | Renderer list. Plain `Failed` while the toggle is off |
 | `audio_cast:speaker_enable:<id>` | `client.enable_dlna_renderer(id)` | none | Turn one renderer on. Reply `{"code":0}` |
 | `audio_cast:speaker_disable:<id>` | `client.disable_dlna_renderer(id)` | none | Turn one renderer off. Reply `{"code":0}` |
-| `SetStreamServicesCapability:Active:AudioCast` / `…:Deactive:AudioCast` | not modelled | none | The app's "Enable DLNA Out" toggle (reply `OK`). Set-and-forget, not sent by pywiim |
+| `SetStreamServicesCapability:Active:AudioCast` / `…:Deactive:AudioCast` | `client.set_dlna_out_active(bool)` / `Player.set_dlna_out_enabled(bool)` | none | The app's "Enable DLNA Out" toggle. Reply plain `OK`. Off ends casting; on resumes a renderer that was selected before |
 | `audio_cast:scan_speaker` | not modelled | none | The app calls it every 5 s while its DLNA Out screen is open. Not sent by pywiim |
 | `audio_cast:speaker_get_transcode_profile` / `speaker_set_transcode_profile:{…}` | not modelled | none | Codec for the cast: `{"bit_rate":…,"sample_format":0\|1,"sample_rate":48000,"transcode_profile":"mp3"\|"flac"}` |
 | `audio_cast:speaker_get_transcode_buffer_time` / `speaker_set_transcode_buffer_time:{…}` | not modelled | none | "Playback Latency" Low / Medium / High: `{"cache_max_time":0\|1000\|3000}` |

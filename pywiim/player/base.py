@@ -148,6 +148,7 @@ class PlayerBase:
         self._dlna_out_enabled: bool | None = None  # the app toggle ("active"); None = not known yet
         self._last_dlna_out_check: float = 0
         self._dlna_out_revision: int = 0
+        self._dlna_out_settle_until: float = 0  # end of the settling window after the toggle is turned on
         self._led_indicator_on: bool | None = None  # Status LED (None = unknown)
         self._last_led_indicator_check: float = 0
         self._display_on: bool | None = None  # LCD power (None = unknown)

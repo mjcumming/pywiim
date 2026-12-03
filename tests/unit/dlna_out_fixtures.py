@@ -55,6 +55,8 @@ ENDPOINT_ENABLE = "/httpapi.asp?command=audio_cast:speaker_enable:"
 ENDPOINT_DISABLE = "/httpapi.asp?command=audio_cast:speaker_disable:"
 
 ENDPOINT_SERVICES = "/httpapi.asp?command=streamServicesCapability"
+ENDPOINT_TOGGLE_ON = "/httpapi.asp?command=SetStreamServicesCapability:Active:AudioCast"
+ENDPOINT_TOGGLE_OFF = "/httpapi.asp?command=SetStreamServicesCapability:Deactive:AudioCast"
 
 
 def _services(audio_cast: dict[str, Any] | None) -> dict[str, Any]:
@@ -74,11 +76,10 @@ SERVICES_OFF: dict[str, Any] = _services({"configurable": True, "active": False}
 SERVICES_NO_AUDIOCAST: dict[str, Any] = _services(None)
 
 # Commands the library must never send or mention (a unit test checks pywiim/, lowercase match):
-# the speaker scan (Michael on wiim#333), the DLNA Out toggle (set-and-forget, ADR 023), and the
-# transcode settings. They are documented, not modelled.
+# the speaker scan (Michael on wiim#333) and the transcode settings. They are documented, not
+# modelled. The DLNA Out toggle was on this list until set_dlna_out_enabled() (ADR 026 section 8).
 FORBIDDEN_DLNA_COMMANDS = (
     "scan_speaker",
-    "setstreamservicescapability",
     "speaker_set_transcode_profile",
     "speaker_set_transcode_buffer_time",
 )

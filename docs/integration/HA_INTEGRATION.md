@@ -1934,7 +1934,7 @@ Presets are automatically fetched by `player.refresh()`:
 
 ### Available Outputs Property
 
-The `available_outputs` property provides a unified list of all available outputs (hardware modes + paired Bluetooth devices):
+The `available_outputs` property provides a unified list of all available outputs (hardware modes + paired Bluetooth devices). While the speaker casts to a DLNA renderer, the list also ends with `"DLNA Out"` and `audio_output_mode` returns `"DLNA Out"`, so a select that matches the current mode against the options needs no extra code ([ADR 026](../design/adr/026-dlna-out-renderers.md)):
 
 ```python
 # Access as a property on player (not a method)

@@ -12,11 +12,12 @@ Facts (see ADR 026):
 - ``audio_cast:speaker_enable:<id>`` and ``audio_cast:speaker_disable:<id>`` answer ``{"code":0}``.
   Only that reply counts as success; plain text such as ``unknown command`` or ``Failed`` never does.
 - The "Enable DLNA Out" toggle of the WiiM Home app is the ``active`` flag of the ``AudioCast`` entry in
-  ``streamServicesCapability`` (read here, never written). While it is off, the list and both writes
+  ``streamServicesCapability``, set with ``SetStreamServicesCapability:Active:AudioCast`` /
+  ``…:Deactive:AudioCast`` (plain ``OK``). While it is off, the list and both writes
   answer plain ``Failed``; so does the list for about 2 seconds after the toggle is turned on.
 
-The speaker scan, the toggle command, the transcode settings and the renderer volume are deliberately
-not modelled. Renderer ids are masked in diagnostics and in error text.
+The speaker scan, the transcode settings and the renderer volume are deliberately not modelled.
+Renderer ids are masked in diagnostics and in error text.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ from typing import Any, Literal
 
 from ..exceptions import WiiMError, WiiMRequestError
 from .constants import (
+    API_ENDPOINT_AUDIO_CAST_SERVICE_OFF,
+    API_ENDPOINT_AUDIO_CAST_SERVICE_ON,
     API_ENDPOINT_AUDIO_CAST_SPEAKER_DISABLE,
     API_ENDPOINT_AUDIO_CAST_SPEAKER_ENABLE,
     API_ENDPOINT_AUDIO_CAST_SPEAKER_LIST,
@@ -41,7 +44,7 @@ _RENDERER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _ID_IN_COMMAND_RE = re.compile(r"(speaker_(?:enable|disable):)[^\s'\"&]+")
 _MAX_REPLY_TEXT = 80
 _AUDIO_CAST_SERVICE_ID = "AudioCast"
-TURNED_OFF_MESSAGE = "DLNA Out is turned off in the WiiM Home app"
+TURNED_OFF_MESSAGE = "DLNA Out is turned off"
 
 
 @dataclass(frozen=True)
@@ -239,8 +242,8 @@ class DlnaOutAPI:
         """Read the DLNA Out toggle (``AudioCast`` ``active`` in ``streamServicesCapability``).
 
         Returns:
-            True or False, or None when the entry is missing or the reply is unreadable. The toggle is
-            read only; this library never writes it (ADR 026).
+            True or False, or None when the entry is missing or the reply is unreadable.
+            :meth:`set_dlna_out_active` writes it.
         """
         try:
             response = await self._request(API_ENDPOINT_STREAM_SERVICES_CAPABILITY)  # type: ignore[attr-defined]
@@ -249,13 +252,32 @@ class DlnaOutAPI:
             return None
         return audio_cast_service_active(response.parsed)
 
+    async def set_dlna_out_active(self, active: bool) -> None:
+        """Turn the DLNA Out toggle on or off ("Enable DLNA Out" in the WiiM Home app).
+
+        Turning it off ends casting. Turning it on makes the speaker list its renderers again within
+        a few seconds, and a renderer that was selected before resumes casting by itself (ADR 026).
+
+        Raises:
+            ValueError: If ``active`` is not a bool (nothing is sent).
+            WiiMRequestError: If the reply is anything but the plain text ``OK``.
+        """
+        if not isinstance(active, bool):
+            raise ValueError("active must be True or False")
+        endpoint = API_ENDPOINT_AUDIO_CAST_SERVICE_ON if active else API_ENDPOINT_AUDIO_CAST_SERVICE_OFF
+        response = await self._request(endpoint)  # type: ignore[attr-defined]
+        if response.parsed is None and str(response.raw or "").strip() == "OK":
+            return
+        text = str(response.raw or "").strip()[:_MAX_REPLY_TEXT]
+        raise WiiMRequestError(f"DLNA Out could not be turned {'on' if active else 'off'} (reply {text!r})")
+
     async def enable_dlna_renderer(self, renderer_id: str) -> None:
         """Turn DLNA Out on for one renderer (others keep their state).
 
         Raises:
             ValueError: If ``renderer_id`` is not a plain id (nothing is sent).
             WiiMRequestError: If the reply is anything but ``{"code":0}``. A plain ``Failed`` means the
-                DLNA Out toggle is off in the WiiM Home app.
+                DLNA Out toggle is off.
         """
         check_renderer_id(renderer_id)
         response = await self._request(  # type: ignore[attr-defined]
