@@ -6,7 +6,7 @@ A device is on the list when there's a record of it working: a maintainer's own 
 
 | Brand | Model | Reports as | Firmware | Profile | Record |
 | --- | --- | --- | --- | --- | --- |
-| WiiM | Pro | `WiiM_Pro_with_gc4a` | `Linkplay.4.8.833748` | WiiM | UPnP event testing for pywiim 3.0.6 ([wiim#327](https://github.com/mjcumming/wiim/pull/327)) |
+| WiiM | Pro | `WiiM_Pro_with_gc4a` | `Linkplay.4.8.833748` | WiiM | UPnP event testing for pywiim 3.0.6 ([wiim#327](https://github.com/mjcumming/wiim/pull/327)); DLNA Out toggle and output name ([pywiim#59](https://github.com/mjcumming/pywiim/pull/59)) |
 | WiiM | Pro Plus | `WiiM_Pro_Plus` | `Linkplay.4.8.833841` | WiiM | Playback queue ([wiim#264](https://github.com/mjcumming/wiim/issues/264)); Voice Remote as its own device ([wiim#328](https://github.com/mjcumming/wiim/pull/328)); DLNA cast flag and Bluetooth connect error, tested on 1.1.9 ([wiim#331](https://github.com/mjcumming/wiim/issues/331), [wiim#332](https://github.com/mjcumming/wiim/issues/332)) |
 | WiiM | Ultra | not recorded | not recorded | WiiM | USB and headphone outputs ([wiim#160](https://github.com/mjcumming/wiim/issues/160), [wiim#117](https://github.com/mjcumming/wiim/issues/117)) |
 | WiiM | Sound | not recorded | not recorded | WiiM | Display control ([wiim#281](https://github.com/mjcumming/wiim/issues/281)) |
