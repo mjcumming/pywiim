@@ -12,7 +12,7 @@ For automated library tests, prefer [REAL-DEVICE-TESTING.md](REAL-DEVICE-TESTING
 
 ## WiiM: HTTPS, port 443, self-signed certificates
 
-Modern WiiM firmware typically serves the HTTP API over **HTTPS on port 443** with a **self-signed** certificate. Use **`curl -k`** (`--insecure`) so TLS verification does not fail. This matches project practice (see [.cursorrules](../../.cursorrules) and [API_DESIGN_PATTERNS.md](../design/API_DESIGN_PATTERNS.md)).
+Modern WiiM firmware typically serves the HTTP API over **HTTPS on port 443** with a **self-signed** certificate. Use **`curl -k`** (`--insecure`) so TLS verification does not fail. This matches project practice (see [ADR 015](../design/adr/015-https-default-and-protocol-port-fallback.md) and [API_DESIGN_PATTERNS.md](../design/API_DESIGN_PATTERNS.md)).
 
 ```bash
 DEVICE=192.168.1.115   # your player

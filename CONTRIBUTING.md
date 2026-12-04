@@ -1,5 +1,7 @@
 # Contributing to pywiim
 
+Agent instructions are in [AGENTS.md](AGENTS.md).
+
 pywiim owns device communication, parsing, capabilities, and player/group
 behavior. Home Assistant entities and services belong in the
 [WiiM integration](https://github.com/mjcumming/wiim). Keep the repositories,
