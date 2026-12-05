@@ -1,6 +1,9 @@
 """WiiM Voice Remote responses captured from a WiiM Pro Plus (firmware Linkplay.4.8.833841).
 
 Values are the real responses; the BLE MAC is replaced by a locally administered fake.
+
+The ``HID_REMOTE_2_LE_*`` bodies are from a WiiM Remote 2 LE (rechargeable) on a WiiM Sound Lite
+(firmware Linkplay.5.2.829446), as posted in mjcumming/wiim#320 with the MAC already removed.
 """
 
 from __future__ import annotations
@@ -55,7 +58,23 @@ HID_SCANNING_RAW = (
     '"battery":0,"ver":"","rssi":0,"powerstatus":0, "doubleclickdisable":0}'
 )
 
+
+# WiiM Remote 2 LE (rechargeable): powerstatus is 1 while it charges, 0 otherwise.
+HID_REMOTE_2_LE_CHARGING_RAW = (
+    '{"status":"connected","error":0,"name":"WiiM Remote 2 LE","mac":"' + FAKE_REMOTE_MAC + '",'
+    '"battery":90,"ver":"0014","rssi":-94,"powerstatus":1,"doubleclickdisable":0}'
+)
+HID_REMOTE_2_LE_NOT_CHARGING_RAW = (
+    '{"status":"connected","error":0,"name":"WiiM Remote 2 LE","mac":"' + FAKE_REMOTE_MAC + '",'
+    '"battery":100,"ver":"0014","rssi":-94,"powerstatus":0,"doubleclickdisable":0}'
+)
+# Not captured: built from the charging body, to test that a remote that is away reports no charging.
+HID_REMOTE_2_LE_NOT_CONNECTED_RAW = HID_REMOTE_2_LE_CHARGING_RAW.replace('"connected"', '"notconnect"')
+
 HID_CONNECTED = json.loads(HID_CONNECTED_RAW)
+HID_REMOTE_2_LE_CHARGING = json.loads(HID_REMOTE_2_LE_CHARGING_RAW)
+HID_REMOTE_2_LE_NOT_CHARGING = json.loads(HID_REMOTE_2_LE_NOT_CHARGING_RAW)
+HID_REMOTE_2_LE_NOT_CONNECTED = json.loads(HID_REMOTE_2_LE_NOT_CONNECTED_RAW)
 HID_CONNECTED_LAGGING_BATTERY = json.loads(HID_CONNECTED_LAGGING_BATTERY_RAW)
 HID_NOT_CONNECTED = json.loads(HID_NOT_CONNECTED_RAW)
 HID_SCANNING = json.loads(HID_SCANNING_RAW)

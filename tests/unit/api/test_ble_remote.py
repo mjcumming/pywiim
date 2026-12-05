@@ -10,6 +10,7 @@ import pytest
 import pywiim
 from pywiim.api.base import ApiResponse
 from pywiim.api.ble_remote import (
+    RECHARGEABLE_REMOTE_NAMES,
     REMOTE_VOLUME_STEP_DEFAULT,
     REMOTE_VOLUME_STEP_MAX,
     REMOTE_VOLUME_STEP_MIN,
@@ -31,6 +32,9 @@ from tests.unit.ble_remote_fixtures import (
     HID_CONNECTED_RAW,
     HID_NOT_CONNECTED,
     HID_NOT_CONNECTED_RAW,
+    HID_REMOTE_2_LE_CHARGING,
+    HID_REMOTE_2_LE_NOT_CHARGING,
+    HID_REMOTE_2_LE_NOT_CONNECTED,
     HID_SCANNING,
     HID_SCANNING_RAW,
     STATUS_EX_BASE,
@@ -67,6 +71,7 @@ class TestParseIdentity:
             firmware="0054",
             battery=100,
             rssi=-61,
+            power_status=0,
         )
 
     def test_not_connected_keeps_identity(self):
@@ -120,6 +125,9 @@ class TestBuildState:
             firmware="0054",
             battery=100,
             rssi=-61,
+            supports_charging=False,
+            charging=None,
+            power_status=0,
         )
 
     def test_battery_can_lag_after_a_battery_change(self):
@@ -173,6 +181,129 @@ class TestBuildState:
         state = build_ble_remote_state(parse_ble_remote_identity(HID_SCANNING))
         assert state is not None
         assert state.diagnostics_dict()["mac"] is None
+
+
+class TestCharging:
+    """Charging is reported only for remotes on the rechargeable list (ADR 025)."""
+
+    def test_rechargeable_list_has_one_remote(self):
+        assert RECHARGEABLE_REMOTE_NAMES == frozenset({"WiiM Remote 2 LE"})
+
+    @pytest.mark.parametrize(
+        ("powerstatus", "expected"),
+        [
+            (1, 1),
+            (0, 0),
+            ("1", 1),
+            ("0", 0),
+            (2, None),
+            (-1, None),
+            ("x", None),
+            ("", None),
+            (None, None),
+            (True, None),
+        ],
+    )
+    def test_power_status_is_parsed_as_0_or_1(self, powerstatus, expected):
+        identity = parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "powerstatus": powerstatus})
+        assert identity is not None
+        assert identity.power_status == expected
+
+    def test_power_status_missing(self):
+        body = {key: value for key, value in HID_REMOTE_2_LE_CHARGING.items() if key != "powerstatus"}
+        identity = parse_ble_remote_identity(body)
+        assert identity is not None
+        assert identity.power_status is None
+
+    def test_remote_2_le_charging(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_CHARGING))
+        assert state == BleRemoteState(
+            paired=True,
+            connected=True,
+            name="WiiM Remote 2 LE",
+            mac=FAKE_REMOTE_MAC,
+            firmware="0014",
+            battery=90,
+            rssi=-94,
+            supports_charging=True,
+            charging=True,
+            power_status=1,
+        )
+
+    def test_remote_2_le_not_charging(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_NOT_CHARGING))
+        assert state is not None
+        assert (state.supports_charging, state.charging, state.battery) == (True, False, 100)
+
+    def test_remote_2_le_not_connected_has_no_charging(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_NOT_CONNECTED))
+        assert state is not None
+        assert state.connected is False
+        assert (state.supports_charging, state.charging) == (True, None)
+        assert state.power_status is None
+
+    @pytest.mark.parametrize("powerstatus", [2, "x", None])
+    def test_remote_2_le_unreadable_power_status_has_no_charging(self, powerstatus):
+        state = build_ble_remote_state(
+            parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "powerstatus": powerstatus})
+        )
+        assert state is not None
+        assert (state.supports_charging, state.charging) == (True, None)
+
+    def test_voice_remote_does_not_charge(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_CONNECTED))
+        assert state is not None
+        assert (state.supports_charging, state.charging) == (False, None)
+
+    def test_voice_remote_ignores_power_status_1(self):
+        """The battery remote has only ever reported 0; a 1 must still not make it a charging remote."""
+        state = build_ble_remote_state(parse_ble_remote_identity({**HID_CONNECTED, "powerstatus": 1}))
+        assert state is not None
+        assert (state.supports_charging, state.charging) == (False, None)
+
+    @pytest.mark.parametrize("name", ["WiiM Remote 2", "WiiM Remote 2 LE Pro", "wiim remote 2 le", "WiiM Remote 3"])
+    def test_unknown_name_gets_no_charging(self, name):
+        state = build_ble_remote_state(parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "name": name}))
+        assert state is not None
+        assert (state.supports_charging, state.charging) == (False, None)
+        # the parsed value stays visible, so a new rechargeable remote can be spotted
+        assert state.diagnostics_dict()["power_status"] == 1
+
+    def test_name_is_matched_after_stripping_spaces(self):
+        state = build_ble_remote_state(
+            parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "name": " WiiM Remote 2 LE "})
+        )
+        assert state is not None
+        assert (state.name, state.supports_charging, state.charging) == ("WiiM Remote 2 LE", True, True)
+
+    def test_not_paired_has_no_charging(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_SCANNING))
+        assert state is not None
+        assert (state.supports_charging, state.charging) == (False, None)
+
+    def test_diagnostics_have_the_charging_keys(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_CHARGING))
+        assert state is not None
+        assert state.diagnostics_dict() == {
+            "paired": True,
+            "connected": True,
+            "name": "WiiM Remote 2 LE",
+            "mac": "XX:XX:XX:XX:XX:XX",
+            "firmware": "0014",
+            "battery": 90,
+            "rssi": -94,
+            "supports_charging": True,
+            "charging": True,
+            "power_status": 1,
+        }
+
+    def test_diagnostics_never_use_the_raw_key(self):
+        state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_CHARGING))
+        assert state is not None
+        assert "powerstatus" not in str(state.diagnostics_dict())
+
+    def test_exported_from_package(self):
+        assert pywiim.RECHARGEABLE_REMOTE_NAMES is RECHARGEABLE_REMOTE_NAMES
 
 
 class TestMaskMac:

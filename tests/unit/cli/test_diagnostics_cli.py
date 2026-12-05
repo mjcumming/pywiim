@@ -498,6 +498,9 @@ async def test_ble_remote_section_has_parsed_state_and_masked_mac(capsys):
         "firmware": "0054",
         "battery": 100,
         "rssi": -61,
+        "supports_charging": False,
+        "charging": None,
+        "power_status": 0,
         "volume_step": 2,
         "volume_step_label": "Small Step",
     }
