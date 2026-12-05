@@ -388,7 +388,8 @@ await player.set_room_correction("Off")
 
 Read-only remote state plus the remote's volume step. See
 [ADR 025](../design/adr/025-wiim-voice-remote-state-and-volume-step.md). Verified on a
-WiiM Pro Plus (firmware `Linkplay.4.8.833841`); other models are not tested.
+WiiM Pro Plus (firmware `Linkplay.4.8.833841`); the charging state uses responses from a
+WiiM Sound Lite (firmware `Linkplay.5.2.829446`). Other models are not tested.
 Pairing, removal and remote firmware update are not implemented.
 
 ```python
@@ -399,11 +400,13 @@ player.supports_ble_remote  # True: the speaker supports a remote (NOT "a remote
 remote = player.ble_remote  # BleRemoteState | None (None: unsupported or not read yet)
 remote.paired      # bool | None - None until getblehidstatus has been read
 remote.connected   # bool
-remote.name        # "WiiM Voice Remote", None when not paired
+remote.name        # "WiiM Voice Remote" or "WiiM Remote 2 LE", None when not paired; also the model
 remote.mac         # BLE MAC, None when not paired; hidden from repr(), masked in diagnostics
 remote.firmware    # "0054" (the app shows "Version 54")
 remote.battery     # 0-100 from getblehidstatus, None while not connected; can lag after a battery change
 remote.rssi        # dBm from getblehidstatus, None while not connected
+remote.supports_charging  # True only for a rechargeable remote pywiim knows ("WiiM Remote 2 LE")
+remote.charging    # True/False; None unless supports_charging and connected
 
 # Volume step: 1 Fine Adjustment (default) ... 5 Quick Adjustment
 player.remote_volume_step                  # cached 1-5, None if unknown
@@ -416,6 +419,13 @@ await player.get_ble_remote_state()        # force a getblehidstatus read
 Gate remote entities on `player.supports_ble_remote` and `player.ble_remote.paired`.
 `refresh()` reads `getblehidstatus` about every 60 seconds while a remote is paired,
 and about every 5 minutes when none is paired. Battery can lag after a battery change.
+
+`remote.name` is the product name the speaker reports and cannot be changed in the WiiM Home
+app, so use it as the remote's model. Create a charging entity only when
+`remote.supports_charging` is `True`: a remote on replaceable batteries, and a rechargeable
+remote whose name is not in `RECHARGEABLE_REMOTE_NAMES` yet, has `supports_charging` `False`
+and `charging` `None`. `charging` comes from the same `getblehidstatus` read, so it follows a
+plug or unplug within about 60 seconds.
 
 #### DLNA Out (cast to DLNA renderers)
 

@@ -21,6 +21,7 @@ Example:
 from __future__ import annotations
 
 from .api.ble_remote import (
+    RECHARGEABLE_REMOTE_NAMES,
     REMOTE_VOLUME_STEP_DEFAULT,
     REMOTE_VOLUME_STEP_MAX,
     REMOTE_VOLUME_STEP_MIN,
@@ -188,6 +189,7 @@ __all__ = [
     "REMOTE_VOLUME_STEP_MIN",
     "REMOTE_VOLUME_STEP_MAX",
     "REMOTE_VOLUME_STEP_DEFAULT",
+    "RECHARGEABLE_REMOTE_NAMES",
     # DLNA Out
     "DlnaRenderer",
     # Subwoofer (WiiM Ultra)

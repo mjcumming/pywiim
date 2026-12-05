@@ -15,6 +15,8 @@ from pywiim.polling import PollingStrategy
 from tests.unit.ble_remote_fixtures import (
     FAKE_REMOTE_MAC,
     HID_CONNECTED,
+    HID_REMOTE_2_LE_CHARGING,
+    HID_REMOTE_2_LE_NOT_CHARGING,
     HID_SCANNING,
     STATUS_EX_BASE,
 )
@@ -84,6 +86,46 @@ class TestPlayerState:
         player._on_state_changed.assert_called_once()
         assert player.ble_remote is not None
         assert player.ble_remote.battery == 40
+
+    @pytest.mark.asyncio
+    async def test_charging_flip_notifies_once_per_change(self, mock_client):
+        player = _make_player(mock_client)
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=HID_REMOTE_2_LE_NOT_CHARGING, raw=None))
+        await player._refresh_ble_remote_identity()
+        assert player.ble_remote is not None
+        assert (player.ble_remote.supports_charging, player.ble_remote.charging) == (True, False)
+        player._on_state_changed.reset_mock()
+
+        # only powerstatus differs from the body before
+        plugged_in = {**HID_REMOTE_2_LE_NOT_CHARGING, "powerstatus": 1}
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=plugged_in, raw=None))
+        await player._refresh_ble_remote_identity()
+        player._on_state_changed.assert_called_once()
+        assert player.ble_remote.charging is True
+
+        await player._refresh_ble_remote_identity()
+        player._on_state_changed.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_voice_remote_never_reports_charging(self, mock_client):
+        player = _make_player(mock_client)
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=HID_CONNECTED, raw=None))
+        await player._refresh_ble_remote_identity()
+        assert player.ble_remote is not None
+        assert (player.ble_remote.supports_charging, player.ble_remote.charging) == (False, None)
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed={**HID_CONNECTED, "powerstatus": 1}, raw=None))
+        await player._refresh_ble_remote_identity()
+        assert (player.ble_remote.supports_charging, player.ble_remote.charging) == (False, None)
+
+    @pytest.mark.asyncio
+    async def test_failed_read_keeps_charging(self, mock_client):
+        player = _make_player(mock_client)
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=HID_REMOTE_2_LE_CHARGING, raw=None))
+        await player._refresh_ble_remote_identity()
+        mock_client._request = AsyncMock(side_effect=WiiMError("timeout"))
+        await player._refresh_ble_remote_identity()
+        assert player.ble_remote is not None
+        assert player.ble_remote.charging is True
 
     @pytest.mark.asyncio
     async def test_disconnect_hides_battery_and_rssi(self, mock_client):
@@ -250,7 +292,26 @@ class TestDiagnostics:
         assert remote["battery"] == 100 and remote["connected"] is True
         assert remote["volume_step"] == 2
         assert remote["mac"] == "XX:XX:XX:XX:XX:XX"
+        assert (remote["supports_charging"], remote["charging"], remote["power_status"]) == (False, None, 0)
         assert FAKE_REMOTE_MAC not in str(report)
+
+    @pytest.mark.asyncio
+    async def test_diagnostics_show_a_charging_remote(self, mock_client):
+        from pywiim.player.diagnostics import DiagnosticsCollector
+
+        player = _make_player(mock_client)
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=HID_REMOTE_2_LE_CHARGING, raw=None))
+        await player._refresh_ble_remote_identity()
+        mock_client.get_device_info_model = AsyncMock(return_value=DeviceInfo.model_validate(STATUS_EX_BASE))
+
+        remote = (await DiagnosticsCollector(player).get_diagnostics())["ble_remote"]
+
+        assert (remote["name"], remote["supports_charging"], remote["charging"], remote["power_status"]) == (
+            "WiiM Remote 2 LE",
+            True,
+            True,
+            1,
+        )
 
     @pytest.mark.asyncio
     async def test_diagnostics_omit_remote_when_unsupported(self, mock_client):

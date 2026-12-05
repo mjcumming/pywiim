@@ -270,7 +270,7 @@ this). Other models and firmware are not tested. Design: [ADR 025](adr/025-wiim-
 | Command | pywiim helper | Model | Current use |
 | --- | --- | --- | --- |
 | `getStatusEx` `BleRemoteControl` | capability probe | bool | Already read at connect. `"1"` means the speaker can have a remote. Not polled again |
-| `getblehidstatus` | `client.get_ble_remote_identity()` | `BleRemoteState` | Connected, battery, RSSI, name, MAC, firmware; also the capability probe |
+| `getblehidstatus` | `client.get_ble_remote_identity()` | `BleRemoteState` | Connected, battery, RSSI, name, MAC, firmware, charging (`powerstatus`); also the capability probe |
 | `get_remote_volume_step` | `client.get_remote_volume_step()` | `int` (1-5) | Read the remote's volume step |
 | `set_remote_volume_step:N` | `client.set_remote_volume_step(N)` | none | Write the volume step (N = 1-5), verified by read-back |
 
@@ -300,6 +300,20 @@ scanning:    not paired: name "", mac "00:00:00:00:00:00", ver "", rssi 0
 | Paired and connected | `connected` | `BleRemoteConnected` `1` plus the `BleRemote*` keys |
 | Paired, not connected (batteries out) | `notconnect`, identity kept | `BleRemoteConnected` `0`, other keys missing |
 | Not paired | `scanning`, empty name, zero MAC | `BleRemoteConnected` `0`, other keys missing |
+
+`powerstatus` is the charging state. A WiiM Voice Remote (replaceable batteries) always sends
+`0`. A WiiM Remote 2 LE (rechargeable; seen on a WiiM Sound Lite, firmware
+`Linkplay.5.2.829446`) sends `1` while it charges, and `getStatusEx` `BleRemote_power_status`
+has the same value:
+
+```text
+charging:     {"status":"connected","error":0,"name":"WiiM Remote 2 LE","mac":"<BLE MAC>","battery":90,"ver":"0014","rssi":-94,"powerstatus":1,"doubleclickdisable":0}
+not charging: same keys; "battery":100, "powerstatus":0
+```
+
+The name is the only field that tells the two remotes apart, so pywiim reports `charging` only
+for the names in `RECHARGEABLE_REMOTE_NAMES` (`"WiiM Remote 2 LE"`). What `powerstatus` reports
+while a full remote stays on its charger is not tested.
 
 `getblehidstatus` `battery` lags after a battery change (0 right after, 100 on a later read; the
 delay is unknown). pywiim uses that value anyway. `getStatusEx` is not polled to freshen it.
