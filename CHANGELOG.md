@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.11] - 2026-12-05
+
 ### Added
 
 - **Remote charging state** — `Player.ble_remote` has two new fields: `supports_charging` and `charging`. `charging` is `True` while a rechargeable remote charges and `False` while it does not. It comes from `powerstatus` in the `getblehidstatus` read pywiim already makes about every 60 seconds, so no request is added. `supports_charging` is `True` only for the remote names in `RECHARGEABLE_REMOTE_NAMES`, today `"WiiM Remote 2 LE"`. A WiiM Voice Remote on replaceable batteries, and a remote whose name is not listed, has `supports_charging` `False` and `charging` `None`. Diagnostics add `supports_charging`, `charging` and the parsed `power_status`. The remote's name (`ble_remote.name`) is the product name the speaker reports, so an integration can use it as the remote's model. Uses responses from a WiiM Sound Lite (firmware `Linkplay.5.2.829446`) with a WiiM Remote 2 LE; what a full remote left on its charger reports is not tested ([ADR 025](docs/design/adr/025-wiim-voice-remote-state-and-volume-step.md), [wiim#320](https://github.com/mjcumming/wiim/issues/320)).
