@@ -225,7 +225,11 @@ class McuEqAPI:
         try:
             writer.write(encode_mcu_frame(payload))
             await asyncio.wait_for(writer.drain(), timeout=self.timeout)  # type: ignore[attr-defined]
-        except (OSError, TimeoutError) as err:
+        except TimeoutError as err:
+            raise WiiMTimeoutError(
+                f"Timed out sending to MCU passthrough port {port}", endpoint=f"tcp:{port}", last_error=err
+            ) from err
+        except OSError as err:
             raise WiiMConnectionError(
                 f"Failed to send to MCU passthrough port {port}: {err}", endpoint=f"tcp:{port}", last_error=err
             ) from err
@@ -297,6 +301,10 @@ class McuEqAPI:
 
     async def _set_mcu_register(self, key: str, value: int) -> dict[str, int]:
         """Write one register, read all back, and confirm the write took effect."""
+        # The probe stores the port before it knows the outcome, so a rejected device still has one.
+        # Only False blocks: None (inconclusive) and an unprobed client may still try.
+        if self._capabilities.get("supports_mcu_eq") is False:  # type: ignore[attr-defined]
+            raise WiiMError("MCU tone controls are not supported on this device (supports_mcu_eq=False)")
         payload = f"MCU+PAS+{key}{format_mcu_value(value)}&"
         port = self._mcu_port()
         async with self._get_mcu_lock():

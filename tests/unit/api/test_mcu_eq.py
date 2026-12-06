@@ -115,7 +115,10 @@ class FakeMcu:
             if payload == MCU_EQ_QUERY:
                 for key in self.reply_keys:
                     writer.write(encode_mcu_frame(f"MCU+PAS+{key}{format_mcu_value(self.registers[key])}&"))
-                await writer.drain()
+                try:
+                    await writer.drain()
+                except TimeoutError:  # a test that stalls the client's drain also patches this one
+                    pass
                 if self.keep_open:
                     await asyncio.sleep(2)
             elif self.apply_writes:
@@ -251,3 +254,35 @@ class TestMcuEqReviewFixes:
         monkeypatch.setattr(asyncio.StreamWriter, "drain", stalled_drain)
         with pytest.raises(WiiMTimeoutError):
             await client.query_mcu_eq_registers()
+
+    @pytest.mark.asyncio
+    async def test_write_timeout_is_a_wiim_timeout(self, fake_mcu, monkeypatch):
+        _mcu, client = fake_mcu
+
+        async def stalled_drain(self):
+            raise TimeoutError
+
+        monkeypatch.setattr(asyncio.StreamWriter, "drain", stalled_drain)
+        with pytest.raises(WiiMTimeoutError):
+            await client.set_night_mode(True)
+
+    @pytest.mark.asyncio
+    async def test_rejected_probe_blocks_writes(self, fake_mcu):
+        mcu, client = fake_mcu
+        client._capabilities["supports_mcu_eq"] = False
+        for setter, value in [
+            (client.set_night_mode, True),
+            (client.set_mcu_bass, 1),
+            (client.set_mcu_treble, 1),
+            (client.set_mcu_sub_level, 1),
+        ]:
+            with pytest.raises(WiiMError):
+                await setter(value)
+        assert mcu.received == []
+
+    @pytest.mark.asyncio
+    async def test_inconclusive_probe_still_writes(self, fake_mcu):
+        mcu, client = fake_mcu
+        client._capabilities["supports_mcu_eq"] = None
+        await client.set_night_mode(True)
+        assert mcu.received[0] == "MCU+PAS+M01&"
