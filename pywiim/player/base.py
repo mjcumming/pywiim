@@ -155,6 +155,10 @@ class PlayerBase:
         self._display_brightness: int | None = None  # LCD default_bright, 1–100
         self._last_display_check: float = 0
         self._last_subwoofer_check: float = 0
+        # MCU tone registers ({"B": bass, "T": treble, "S": sub, "M": night, ...}); gated by supports_mcu_eq
+        self._mcu_eq_status: dict[str, int] | None = None
+        self._last_mcu_eq_check: float = 0
+        self._mcu_eq_failed_reads: int = 0  # consecutive failed reads while supports_mcu_eq is None
 
         # Stereo channel balance (-1.0 … 1.0); WiiM HTTP only, gated by supports_channel_balance
         self._channel_balance: float | None = None

@@ -1995,3 +1995,31 @@ from pywiim import (
 | Other LinkPlay | ❌ None | Not supported |
 
 **Note**: These endpoints are undocumented and were discovered through reverse engineering. The library auto-detects support on first poll. Always check `player.supports_subwoofer` before using these features.
+
+## MCU Tone Controls (Audio Pro)
+
+Some Audio Pro speakers keep bass, treble, subwoofer level and night mode on the speaker's own microcontroller, where the HTTP API cannot reach them. pywiim reads and writes them over the module's UART passthrough, a TCP port that `getStatusEx` reports as `uart_pass_port` (usually 8899). See [ADR 027](../design/adr/027-mcu-tone-controls-over-uart-passthrough.md).
+
+Check `player.supports_mcu_eq` first. It is `True` only after the connect-time probe has read the registers.
+
+```python
+if player.supports_mcu_eq:
+    status = await player.get_mcu_eq_status()  # McuEqStatus or None
+    print(status.bass, status.treble, status.sub_level, status.night_mode)
+
+    await player.set_night_mode(True)
+    await player.set_mcu_bass(-2)       # MCU_EQ_LEVEL_MIN..MCU_EQ_LEVEL_MAX (-5..+5)
+    await player.set_mcu_treble(3)
+    await player.set_mcu_sub_level(1)
+
+    # Cached values, refreshed on the configuration tier (~60 s) and after every set
+    player.night_mode, player.mcu_bass, player.mcu_treble, player.mcu_sub_level
+```
+
+Every setter reads the registers back. A level that is not a whole number in -5..+5 raises `ValueError` without sending anything; a write the speaker does not confirm raises `WiiMResponseError`. Setters raise `WiiMError` unless `supports_mcu_eq` is `True`.
+
+| Device | Support | Notes |
+|--------|---------|-------|
+| Audio Pro C20 | ✅ Full | Firmware `audiopro_c20-user 1.56.634269`, MCU 125 |
+| Other Audio Pro | ❓ Unknown | Probed when `uart_pass_port` is reported; `supports_mcu_eq` says whether it worked |
+| WiiM, Arylic, other LinkPlay | ❌ Not probed | Their MCUs use other command sets |

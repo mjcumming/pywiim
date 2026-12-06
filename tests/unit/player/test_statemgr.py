@@ -12,6 +12,8 @@ import pytest
 from pywiim.exceptions import WiiMError
 from pywiim.models import DeviceInfo, PlayerStatus
 
+_MCU_REGISTERS = {"B": 1, "T": 0, "M": 1, "S": 0}
+
 
 class TestStateManager:
     """Test StateManager class."""
@@ -1608,3 +1610,57 @@ class TestStateManager:
         calls = mock_player._state_synchronizer.update_from_http.call_args_list
         play_states = [c[0][0].get("play_state") for c in calls if "play_state" in c[0][0]]
         assert play_states == ["pause"]
+
+    # --- MCU tone registers (supports_mcu_eq), configuration tier ---
+
+    @staticmethod
+    async def _refresh_with_mcu_eq(state_manager, mock_player, capabilities, registers=_MCU_REGISTERS, error=None):
+        mock_player.client.get_player_status_model = AsyncMock(return_value=PlayerStatus(play_state="pause"))
+        TestStateManager._setup_refresh_mocks(mock_player, state_manager)
+        type(mock_player.client).capabilities = PropertyMock(return_value=capabilities)
+        mock_player.client._capabilities = capabilities
+        mock_player.client.get_mcu_eq_status_raw = AsyncMock(return_value=registers, side_effect=error)
+        with patch("pywiim.player.groupops.GroupOperations") as mock_groupops:
+            mock_groupops.return_value._synchronize_group_state = AsyncMock()
+            await state_manager.refresh(full=True)
+
+    @pytest.mark.asyncio
+    async def test_refresh_fetches_mcu_eq_on_full_when_supported(self, state_manager, mock_player):
+        await self._refresh_with_mcu_eq(state_manager, mock_player, {"supports_mcu_eq": True})
+        mock_player.client.get_mcu_eq_status_raw.assert_awaited_once()
+        assert mock_player._mcu_eq_status["M"] == 1
+        assert mock_player._last_mcu_eq_check != 0
+
+    @pytest.mark.asyncio
+    async def test_refresh_promotes_inconclusive_mcu_eq_after_a_good_read(self, state_manager, mock_player):
+        capabilities = {"supports_mcu_eq": None}
+        await self._refresh_with_mcu_eq(state_manager, mock_player, capabilities)
+        assert capabilities["supports_mcu_eq"] is True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("capabilities", [{"supports_mcu_eq": False}, {}])
+    async def test_refresh_skips_mcu_eq_when_unsupported_or_never_probed(
+        self, state_manager, mock_player, capabilities
+    ):
+        await self._refresh_with_mcu_eq(state_manager, mock_player, capabilities)
+        mock_player.client.get_mcu_eq_status_raw.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_refresh_settles_inconclusive_mcu_eq_after_repeated_failures(self, state_manager, mock_player):
+        from pywiim.player.statemgr import MCU_EQ_MAX_INCONCLUSIVE_READS
+
+        capabilities = {"supports_mcu_eq": None}
+        for _ in range(MCU_EQ_MAX_INCONCLUSIVE_READS - 1):
+            await self._refresh_with_mcu_eq(state_manager, mock_player, capabilities, registers=None)
+            assert capabilities["supports_mcu_eq"] is None
+        await self._refresh_with_mcu_eq(state_manager, mock_player, capabilities, registers=None)
+        assert capabilities["supports_mcu_eq"] is False
+
+    @pytest.mark.asyncio
+    async def test_refresh_survives_mcu_eq_read_error(self, state_manager, mock_player):
+        capabilities = {"supports_mcu_eq": None}
+        await self._refresh_with_mcu_eq(state_manager, mock_player, capabilities, error=RuntimeError("dropped"))
+        mock_player.client.get_mcu_eq_status_raw.assert_awaited_once()
+        assert capabilities["supports_mcu_eq"] is None
+        assert mock_player._mcu_eq_failed_reads == 1
+        assert mock_player._last_mcu_eq_check != 0

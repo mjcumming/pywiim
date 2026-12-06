@@ -46,9 +46,10 @@ from .api.constants import (
     PEQ_PLUGIN_URI,
 )
 from .api.dlna_out import parse_stream_services
+from .api.mcu_eq import is_valid_mcu_eq_registers
 from .api.misc import parse_digital_filter_types, parse_standby_timeout
 from .api.subwoofer import is_valid_subwoofer_lpf_dict
-from .exceptions import WiiMError
+from .exceptions import WiiMConnectionError, WiiMError, WiiMTimeoutError
 from .model_names import is_known_wiim_model, is_wiim_12v_trigger_model, is_wiim_display_model
 from .models import DeviceInfo, parse_output_channel
 from .normalize import canonical_source_key, normalize_vendor
@@ -172,6 +173,53 @@ async def _probe_supports_subwoofer(client: Any, device_info: DeviceInfo, capabi
         last_err,
     )
     return None
+
+
+def _uart_pass_port(device_info: DeviceInfo) -> int | None:
+    """The MCU passthrough port from getStatusEx, or None when absent or not a port."""
+    try:
+        port = int(str(device_info.uart_pass_port).strip())
+    except (TypeError, ValueError):
+        return None
+    return port if 0 < port < 65536 else None
+
+
+async def _probe_supports_mcu_eq(client: Any, device_info: DeviceInfo, capabilities: dict[str, Any]) -> bool | None:
+    """Read-only probe for MCU tone controls over the UART passthrough (api/mcu_eq.py).
+
+    Only Audio Pro devices are probed: the passthrough forwards bytes to the
+    speaker's own MCU, and other vendors' MCUs use other command sets (Arylic
+    uses ``MCU+PAS+RAKOIT:``), so the query is not sent to them. The device must
+    also report ``uart_pass_port``.
+
+    Sets ``capabilities["mcu_uart_port"]`` when the port is known.
+
+    Returns:
+        True if the EQ registers were read, False if the device does not offer
+        them, None if the port timed out (inconclusive).
+    """
+    if capabilities.get("vendor") != "audio_pro":
+        return False
+    port = _uart_pass_port(device_info)
+    if port is None:
+        return False
+    capabilities["mcu_uart_port"] = port
+
+    host = getattr(client, "host", "?")
+    try:
+        registers = await client.query_mcu_eq_registers(port)
+    except WiiMTimeoutError as err:
+        _LOGGER.debug("MCU EQ probe host=%s port=%s: inconclusive (%s)", host, port, err)
+        return None
+    except WiiMConnectionError as err:
+        _LOGGER.debug("MCU EQ probe host=%s port=%s: unsupported (%s)", host, port, err)
+        return False
+    except Exception as err:  # noqa: BLE001 — a probe must never break capability detection (ADR 016)
+        _LOGGER.warning("MCU EQ probe host=%s port=%s: inconclusive after unexpected error: %s", host, port, err)
+        return None
+    supported = is_valid_mcu_eq_registers(registers)
+    _LOGGER.debug("MCU EQ probe host=%s port=%s: supported=%s registers=%s", host, port, supported, registers)
+    return supported
 
 
 async def _probe_supports_ble_remote(client: Any, device_info: DeviceInfo) -> bool | None:
@@ -685,6 +733,9 @@ class WiiMCapabilities:
 
         # Subwoofer (getSubLPF) — WiiM-only read probe; same endpoint as get_subwoofer_status_raw()
         capabilities["supports_subwoofer"] = await _probe_supports_subwoofer(client, device_info, capabilities)
+
+        # MCU tone controls (bass/treble/sub level/night mode) over the UART passthrough — Audio Pro only, one read
+        capabilities["supports_mcu_eq"] = await _probe_supports_mcu_eq(client, device_info, capabilities)
 
         # WiiM Voice Remote (ADR 025): BleRemoteControl from the device info already read, then getblehidstatus
         capabilities["supports_ble_remote"] = await _probe_supports_ble_remote(client, device_info)

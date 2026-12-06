@@ -13,6 +13,7 @@ from pywiim.api.base import ApiResponse
 from pywiim.capabilities import (
     WiiMCapabilities,
     _channel_balance_probe_success,
+    _probe_supports_mcu_eq,
     detect_audio_pro_generation,
     detect_device_capabilities,
     detect_vendor,
@@ -23,7 +24,7 @@ from pywiim.capabilities import (
     is_wiim_device,
     supports_standard_led_control,
 )
-from pywiim.exceptions import WiiMError, WiiMTimeoutError
+from pywiim.exceptions import WiiMConnectionError, WiiMError, WiiMTimeoutError
 from pywiim.models import DeviceInfo
 
 
@@ -1199,3 +1200,80 @@ class TestLegacyFirmwareError:
         """Test non-legacy error."""
         error = Exception("other error")
         assert is_legacy_firmware_error(error) is False
+
+
+class TestMcuEqProbe:
+    """supports_mcu_eq: read-only GET:EQ over the UART passthrough, Audio Pro only."""
+
+    C20_INFO = DeviceInfo(
+        uuid="c20-uuid",
+        model="C20 Speaker",
+        firmware="audiopro_c20-user 1.56 1.56 1.56.634269 test-keys",
+        uart_pass_port="8899",
+    )
+    C20_REGISTERS = {"B": 0, "T": 0, "V": 0, "M": 0, "S": 0, "W": 2}
+
+    @pytest.mark.asyncio
+    async def test_audio_pro_with_registers_is_supported(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(return_value=self.C20_REGISTERS)
+        capabilities = {"vendor": "audio_pro"}
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, capabilities) is True
+        client.query_mcu_eq_registers.assert_awaited_once_with(8899)
+        assert capabilities["mcu_uart_port"] == 8899
+
+    @pytest.mark.asyncio
+    async def test_incomplete_registers_are_unsupported(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(return_value={"B": 0})
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": "audio_pro"}) is False
+
+    @pytest.mark.asyncio
+    async def test_refused_port_is_unsupported(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(side_effect=WiiMConnectionError("refused"))
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": "audio_pro"}) is False
+
+    @pytest.mark.asyncio
+    async def test_timeout_is_inconclusive(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(side_effect=WiiMTimeoutError("timeout"))
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": "audio_pro"}) is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("vendor", ["wiim", "arylic", "linkplay_generic"])
+    async def test_other_vendors_are_not_queried(self, vendor):
+        client = AsyncMock()
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": vendor}) is False
+        client.query_mcu_eq_registers.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("port", [None, "", "abc", "0", "70000"])
+    async def test_missing_or_invalid_port_is_not_queried(self, port):
+        client = AsyncMock()
+        info = self.C20_INFO.model_copy(update={"uart_pass_port": port})
+        assert await _probe_supports_mcu_eq(client, info, {"vendor": "audio_pro"}) is False
+        client.query_mcu_eq_registers.assert_not_called()
+
+    def test_device_info_parses_uart_pass_port_from_getstatusex(self):
+        info = DeviceInfo.model_validate({"project": "C20 Speaker", "uart_pass_port": "8899"})
+        assert info.uart_pass_port == "8899"
+
+    @pytest.mark.asyncio
+    async def test_detect_capabilities_skips_wiim_devices(self, mock_client):
+        """A WiiM device never gets the passthrough query and reports supports_mcu_eq False."""
+        device_info = DeviceInfo(uuid="test-uuid", model="WiiM Pro", firmware="5.0.1", uart_pass_port="8899")
+        mock_client.get_status = AsyncMock(return_value={"status": "ok"})
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed={"status": "ok"}, raw=None))
+        mock_client.query_mcu_eq_registers = AsyncMock()
+
+        capabilities = await WiiMCapabilities().detect_capabilities(mock_client, device_info)
+
+        assert capabilities["supports_mcu_eq"] is False
+        mock_client.query_mcu_eq_registers.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_is_inconclusive_not_fatal(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(side_effect=TimeoutError())
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": "audio_pro"}) is None

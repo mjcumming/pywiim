@@ -8,7 +8,7 @@ pywiim is the Python library for WiiM and LinkPlay speakers: HTTP and UPnP, pars
 
 - [docs/design/API_DESIGN_PATTERNS.md](docs/design/API_DESIGN_PATTERNS.md), [docs/design/DESIGN_PRINCIPLES.md](docs/design/DESIGN_PRINCIPLES.md), and [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md) before changing device behavior.
 - Group role follows [Group Role Logic](docs/design/API_DESIGN_PATTERNS.md#group-role-logic): `get_device_group_info()`, then the existing status, slave, and slave-list checks. Don't add stability tracking or debounce unless asked.
-- [docs/design/adr/](docs/design/adr/README.md) lists decisions 001 through 026. Do not reverse an accepted ADR. Propose a new one that supersedes it. Leave these files where they are. The package cites them by number, and the WiiM integration links to them by path.
+- [docs/design/adr/](docs/design/adr/README.md) lists decisions 001 through 027. Do not reverse an accepted ADR. Propose a new one that supersedes it. Leave these files where they are. The package cites them by number, and the WiiM integration links to them by path.
 - Read only the sections a task needs.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
