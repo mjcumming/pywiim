@@ -25,6 +25,7 @@ from .api.eq import EQAPI
 from .api.firmware import FirmwareAPI
 from .api.group import GroupAPI
 from .api.lms import LMSAPI
+from .api.mcu_eq import McuEqAPI
 from .api.misc import MiscAPI
 from .api.peq import PEQAPI
 from .api.playback import PlaybackAPI
@@ -49,6 +50,7 @@ class WiiMClient(
     BluetoothAPI,
     AudioSettingsAPI,
     SubwooferAPI,
+    McuEqAPI,
     BleRemoteAPI,
     DlnaOutAPI,
     LMSAPI,
@@ -252,6 +254,7 @@ class WiiMClient(
                 if upnp_caps:
                     capabilities.update(upnp_caps)
                 capabilities.setdefault("supports_subwoofer", False)
+                capabilities.setdefault("supports_mcu_eq", False)
                 capabilities.setdefault("supports_ble_remote", False)
                 capabilities.setdefault("supports_dlna_out", False)
                 self._capabilities.update(capabilities)

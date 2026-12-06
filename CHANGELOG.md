@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Night mode, bass, treble and subwoofer level on Audio Pro speakers** — `Player.set_night_mode(True | False)`, `set_mcu_bass`, `set_mcu_treble` and `set_mcu_sub_level` (-5..+5), with cached `night_mode`, `mcu_bass`, `mcu_treble`, `mcu_sub_level` and `mcu_eq_status`. These settings live on the speaker's microcontroller, where the HTTP API has no command for them; pywiim reaches them over the UART passthrough TCP port that `getStatusEx` reports as `uart_pass_port`. The new capability `supports_mcu_eq` comes from one read-only query at connect, sent only to Audio Pro devices that report the port. Setters read the registers back and raise `WiiMResponseError` if the speaker did not take the value. The cache refreshes on the configuration tier (~60 s). `DeviceInfo` gains `uart_pass_port`. Tested on an Audio Pro C20 (firmware `audiopro_c20-user 1.56.634269`, MCU 125): probe, reads, writes with readback and restore. Other Audio Pro models are untested ([ADR 027](docs/design/adr/027-mcu-tone-controls-over-uart-passthrough.md)).
+
 ### Fixed
 
 - **Remote charging when the battery is full** — a WiiM Remote 2 LE left on its charger after the battery is full reports `powerstatus` 17 (solid green LED, charging completed) and stays there until it is unplugged. pywiim treated anything other than 0 or 1 as no reading, so `charging` was `None` and Home Assistant showed unknown. `charging` is now `False` for 0 and 17, and `True` only for 1. Any other value still leaves `charging` as `None`, and `power_status` keeps that number in diagnostics. Reported from a WiiM Sound Lite (firmware `Linkplay.5.2.829446`) with a WiiM Remote 2 LE ([wiim#320](https://github.com/mjcumming/wiim/issues/320)).

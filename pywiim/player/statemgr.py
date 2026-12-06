@@ -36,6 +36,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Failed MCU passthrough reads, while the connect-time probe was inconclusive, before supports_mcu_eq
+# becomes False (ADR 027).
+MCU_EQ_MAX_INCONCLUSIVE_READS = 3
+
 
 def _eq_names_match(left: str | None, right: str | None) -> bool:
     """Return True when two EQ preset names are the same, ignoring case."""
@@ -1232,6 +1236,40 @@ class StateManager:
                         self.player.client._capabilities["supports_subwoofer"] = True
             except Exception as err:
                 _LOGGER.debug("Failed to fetch subwoofer status for %s: %s", self.player.host, err)
+
+        # MCU tone registers (bass/treble/sub level/night mode) — supports_mcu_eq from the connect-time
+        # passthrough probe. Configuration tier, so changes made in the vendor app show up within ~60s.
+        # A missing key means "not probed" (e.g. capabilities cached by an older version): don't touch the port.
+        mcu_eq_supported = self.player.client.capabilities.get("supports_mcu_eq", False)
+        should_fetch_mcu_eq = mcu_eq_supported is not False and (
+            full
+            or (
+                self._polling_strategy
+                and self._polling_strategy.should_fetch_configuration(self.player._last_mcu_eq_check, now=now)
+            )
+        )
+        if should_fetch_mcu_eq:
+            mcu_eq_status = None
+            try:
+                mcu_eq_status = await self.player.get_mcu_eq_status()
+            except Exception as err:
+                _LOGGER.debug("Failed to fetch MCU EQ status for %s: %s", self.player.host, err)
+            self.player._last_mcu_eq_check = now
+            if mcu_eq_supported is None:
+                # Inconclusive probe: a good read settles it; repeated failures (e.g. a firewall dropping
+                # the port, which costs a connect timeout each time) settle it the other way.
+                if mcu_eq_status is not None:
+                    self.player.client._capabilities["supports_mcu_eq"] = True
+                    self.player._mcu_eq_failed_reads = 0
+                else:
+                    self.player._mcu_eq_failed_reads += 1
+                    if self.player._mcu_eq_failed_reads >= MCU_EQ_MAX_INCONCLUSIVE_READS:
+                        self.player.client._capabilities["supports_mcu_eq"] = False
+                        _LOGGER.debug(
+                            "MCU EQ passthrough on %s did not answer %d reads; treating as unsupported",
+                            self.player.host,
+                            MCU_EQ_MAX_INCONCLUSIVE_READS,
+                        )
 
         # 12V trigger — supports_trigger_out from static model (ADR 016/019); configuration-tier read.
         trigger_out_supported = bool(self.player.client.capabilities.get("supports_trigger_out", False))
