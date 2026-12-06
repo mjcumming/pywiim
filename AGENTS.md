@@ -22,6 +22,7 @@ Routine fixes do not need a design sign-off. Ask when a change would reverse an 
 - New behavior and bug fixes need tests. Unit tests live in `tests/unit/`. Tests that need a device live in `tests/integration/` and use `WIIM_TEST_DEVICE`. Put scripts in `scripts/`.
 - Take today's date from the system (`date +%Y-%m-%d`). Never write a placeholder date.
 - Do not commit, push, tag, publish, or open issues or pull requests unless the maintainer asks.
+- After a pull request is merged, delete its local branch, its remote branch, and any worktree made only for it. Keep a branch that still has unmerged work, an open pull request, or another stated use.
 
 ## Commands
 
