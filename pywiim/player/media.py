@@ -439,6 +439,63 @@ class MediaControl:
             },
         )
 
+    def _require_upnp(self, action: str):
+        """Return the UPnP client or raise when the action cannot be sent."""
+        upnp = self.player._upnp_client
+        if not upnp:
+            raise WiiMError(f"{action} requires UPnP client.")
+        return upnp
+
+    async def set_av_transport_uri(self, uri: str, metadata: str = "") -> None:
+        """Play a URI with UPnP ``SetAVTransportURI``, then ``Play``.
+
+        ``metadata`` is DIDL-Lite from the caller (title, artist, album, art URL).
+        A grouped follower sends the command to the leader. This is not
+        ``play_url()``, which sends the URL alone over HTTP.
+
+        Raises:
+            WiiMError: If the player has no UPnP client, or a follower has no group.
+        """
+        if self.player.group is not None:
+            if await self._route_slave_command(
+                lambda: self.player.group.master.set_av_transport_uri(uri, metadata)
+            ):
+                return
+        elif self.player.is_slave:
+            raise WiiMError("Slave player not linked to group")
+
+        upnp = self._require_upnp("SetAVTransportURI")
+        await upnp.async_call_action(
+            "AVTransport",
+            "SetAVTransportURI",
+            {"InstanceID": 0, "CurrentURI": uri, "CurrentURIMetaData": metadata},
+        )
+        await upnp.async_call_action("AVTransport", "Play", {"InstanceID": 0, "Speed": "1"})
+
+    async def set_next_av_transport_uri(self, uri: str, metadata: str = "") -> None:
+        """Set the single next track with UPnP ``SetNextAVTransportURI``.
+
+        The speaker starts this URI when the current item ends. ``metadata`` is
+        DIDL-Lite from the caller. A grouped follower sends the command to the leader.
+
+        Raises:
+            WiiMError: If the player has no UPnP client, or a follower has no group.
+        """
+        if self.player.group is not None:
+            if await self._route_slave_command(
+                lambda: self.player.group.master.set_next_av_transport_uri(uri, metadata)
+            ):
+                return
+        elif self.player.is_slave:
+            raise WiiMError("Slave player not linked to group")
+
+        upnp = self._require_upnp("SetNextAVTransportURI")
+        await upnp.async_call_action(
+            "AVTransport",
+            "SetNextAVTransportURI",
+            {"InstanceID": 0, "NextURI": uri, "NextURIMetaData": metadata},
+        )
+
     async def insert_next(self, url: str, metadata: str = "") -> None:
         """Insert URL after current track (requires UPnP client).
 

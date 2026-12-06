@@ -961,6 +961,69 @@ class TestPlayerPlaybackControl:
         )
 
     @pytest.mark.asyncio
+    async def test_set_av_transport_uri_no_upnp(self, mock_client):
+        """SetAVTransportURI without a UPnP client raises."""
+        from pywiim.player import Player
+
+        player = Player(mock_client)
+
+        with pytest.raises(WiiMError, match="SetAVTransportURI requires UPnP client"):
+            await player.set_av_transport_uri("http://example.com/song.mp3")
+
+    @pytest.mark.asyncio
+    async def test_set_av_transport_uri_sets_uri_then_plays(self, mock_client):
+        """SetAVTransportURI sends the caller's DIDL, then Play."""
+        from pywiim.player import Player
+        from pywiim.upnp.client import UpnpClient
+
+        mock_upnp_client = MagicMock(spec=UpnpClient)
+        mock_upnp_client.async_call_action = AsyncMock()
+
+        player = Player(mock_client, upnp_client=mock_upnp_client)
+        await player.set_av_transport_uri("http://example.com/song.mp3", metadata="<DIDL-Lite/>")
+
+        assert mock_upnp_client.async_call_action.await_args_list == [
+            (
+                (
+                    "AVTransport",
+                    "SetAVTransportURI",
+                    {
+                        "InstanceID": 0,
+                        "CurrentURI": "http://example.com/song.mp3",
+                        "CurrentURIMetaData": "<DIDL-Lite/>",
+                    },
+                ),
+                {},
+            ),
+            (
+                ("AVTransport", "Play", {"InstanceID": 0, "Speed": "1"}),
+                {},
+            ),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_set_next_av_transport_uri(self, mock_client):
+        """SetNextAVTransportURI sends the next URI and does not start playback."""
+        from pywiim.player import Player
+        from pywiim.upnp.client import UpnpClient
+
+        mock_upnp_client = MagicMock(spec=UpnpClient)
+        mock_upnp_client.async_call_action = AsyncMock()
+
+        player = Player(mock_client, upnp_client=mock_upnp_client)
+        await player.set_next_av_transport_uri("http://example.com/next.mp3", metadata="<DIDL-Lite/>")
+
+        mock_upnp_client.async_call_action.assert_called_once_with(
+            "AVTransport",
+            "SetNextAVTransportURI",
+            {
+                "InstanceID": 0,
+                "NextURI": "http://example.com/next.mp3",
+                "NextURIMetaData": "<DIDL-Lite/>",
+            },
+        )
+
+    @pytest.mark.asyncio
     async def test_play_url_with_enqueue_add(self, mock_client):
         """Test play_url with enqueue='add' uses UPnP."""
         from pywiim.player import Player

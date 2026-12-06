@@ -291,7 +291,7 @@ class PlayerBase:
         """Friendly branding model name derived from raw project model."""
         if not self._device_info:
             return None
-        return to_friendly_model_name(self._device_info.model)
+        return to_friendly_model_name(self._device_info.model, device_id=self._device_info.uuid)
 
     @property
     def firmware(self) -> str | None:

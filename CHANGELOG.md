@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **UPnP stream handover** — `Player.set_av_transport_uri(uri, metadata)` sends `SetAVTransportURI` with the caller's DIDL-Lite document and then `Play`. `Player.set_next_av_transport_uri(uri, metadata)` sends `SetNextAVTransportURI` for the single item that starts when the current one ends. A grouped follower sends either command to the leader. `play_url()` is unchanged and still sends the URL alone over HTTP.
+- **Model name from the device-id prefix** — when the project string does not already name a model, `model_name` uses the first 8 hex characters of the UPnP UDN or `getStatusEx` uuid. The table is Linkplay's `wiimDeviceType` (Mini, Pro, Pro Plus, Amp, Amp Pro, Amp Ultra, Ultra, CI MOD A80, CI MOD S, including the no-MFi and board variants that share a product name). `WiiM_Amp_Ultra` and the CI project strings now map to those names from the project string itself. An unknown prefix leaves the project string as it was.
+
 ## [3.0.12] - 2026-12-06
 
 ### Added

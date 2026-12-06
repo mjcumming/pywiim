@@ -9,6 +9,7 @@ __all__ = [
     "is_wiim_ultra",
     "is_wiim_display_model",
     "is_wiim_12v_trigger_model",
+    "model_from_device_id",
     "to_friendly_model_name",
 ]
 
@@ -27,6 +28,40 @@ _WIIM_MODEL_ALIASES: frozenset[str] = frozenset(
         "muzo_mini",
     }
 )
+
+# First 8 hex characters of the UPnP UDN or getStatusEx uuid. Linkplay's SDK
+# (wiimDeviceType) uses the same slice. Several ids share one product name
+# (MFi and no-MFi). Used only when the project string does not already name a model.
+_DEVICE_ID_MODELS: dict[str, str] = {
+    "FF970016": "WiiM Mini",
+    "FF98F09C": "WiiM Pro",
+    "FF98F3C7": "WiiM Pro",
+    "FF98FCDE": "WiiM Pro Plus",
+    "FF98F0BC": "WiiM Pro Plus",
+    "FF98F359": "WiiM Amp",
+    "FF98FC04": "WiiM Amp",
+    "FF98F2F7": "WiiM Amp",
+    "FF49BC43": "WiiM Amp",
+    "FF98FC37": "WiiM Amp Pro",
+    "FF98F9ED": "WiiM Amp Ultra",
+    "FF98F56B": "WiiM CI MOD A80",
+    "FF98FB4F": "WiiM CI MOD S",
+    "FF98F7F4": "WiiM Ultra",
+}
+
+
+def model_from_device_id(device_id: str | None) -> str | None:
+    """Return the product name for a UDN or uuid prefix, if the prefix is known."""
+    if not device_id:
+        return None
+    compact = device_id.strip()
+    if compact.lower().startswith("uuid:"):
+        compact = compact[5:]
+    compact = compact.replace("-", "").upper()
+    if len(compact) < 8:
+        return None
+    return _DEVICE_ID_MODELS.get(compact[:8])
+
 
 _FRIENDLY_MODEL_MAP: dict[str, str] = {
     "muzo_mini": "WiiM Mini",
@@ -117,11 +152,15 @@ def is_wiim_12v_trigger_model(model: str | None) -> bool:
     return False
 
 
-def to_friendly_model_name(model: str | None) -> str | None:
-    """Convert raw project model to branding-friendly name when known."""
+def to_friendly_model_name(model: str | None, device_id: str | None = None) -> str | None:
+    """Convert raw project model to branding-friendly name when known.
+
+    ``device_id`` is the UPnP UDN or getStatusEx uuid. Its product prefix is
+    used when the project string does not already name a model.
+    """
     key = _normalize_model_key(model)
     if not key:
-        return None
+        return model_from_device_id(device_id)
 
     friendly = _FRIENDLY_MODEL_MAP.get(key)
     if friendly:
@@ -133,14 +172,21 @@ def to_friendly_model_name(model: str | None) -> str | None:
             return "WiiM Pro Plus"
         if "amp_pro" in key:
             return "WiiM Amp Pro"
+        if "amp" in key and "ultra" in key:
+            return "WiiM Amp Ultra"
         if "ultra" in key:
             return "WiiM Ultra"
+        if "ci_mod_a80" in key or "ci_mode_a80" in key:
+            return "WiiM CI MOD A80"
+        if "ci_mod_s" in key or "ci_mode_s" in key:
+            return "WiiM CI MOD S"
         if "amp" in key:
             return "WiiM Amp"
         if "mini" in key:
             return "WiiM Mini"
         if "pro" in key:
             return "WiiM Pro"
+        return model_from_device_id(device_id) or model
 
     # Known Arylic model families used in vendor detection.
     if "up2stream" in key:
@@ -158,4 +204,4 @@ def to_friendly_model_name(model: str | None) -> str | None:
     if "audio_pro" in key or "audio pro" in key:
         return "Audio Pro"
 
-    return model
+    return model_from_device_id(device_id) or model

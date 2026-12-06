@@ -7,6 +7,7 @@ from pywiim.model_names import (
     is_wiim_12v_trigger_model,
     is_wiim_display_model,
     is_wiim_ultra,
+    model_from_device_id,
     to_friendly_model_name,
 )
 
@@ -121,3 +122,30 @@ class TestFriendlyModelName:
     def test_unmapped_value_returns_original(self):
         """Unknown model should be returned unchanged."""
         assert to_friendly_model_name("Unknown_Device_ABC") == "Unknown_Device_ABC"
+
+    def test_amp_ultra_and_ci_project_strings(self):
+        """Amp Ultra is not collapsed into Ultra. CI modules get their product names."""
+        assert to_friendly_model_name("WiiM_Amp_Ultra") == "WiiM Amp Ultra"
+        assert to_friendly_model_name("WiiM_CI_MOD_A80") == "WiiM CI MOD A80"
+        assert to_friendly_model_name("WiiM_CI_MOD_S") == "WiiM CI MOD S"
+
+    def test_device_id_prefix_names_a_generic_project(self):
+        """A generic project falls back to the uuid or UDN product prefix."""
+        assert model_from_device_id("uuid:FF98FCDE-1A50-2011-3B0A-3918FF98FCDE") == "WiiM Pro Plus"
+        assert to_friendly_model_name("WiiM", device_id="FF98F7F407C5B3572C4FB7E1") == "WiiM Ultra"
+        assert to_friendly_model_name(None, device_id="FF98F9ED") == "WiiM Amp Ultra"
+
+    def test_known_project_wins_over_device_id(self):
+        """A project string that already names the model is not replaced."""
+        assert to_friendly_model_name("WiiM_Pro_with_gc4a", device_id="FF98F7F4") == "WiiM Pro"
+
+    def test_unknown_device_id_keeps_the_project_string(self):
+        """An unrecognized prefix, including an Audio Pro uuid, leaves the project string."""
+        assert model_from_device_id("FF98F08F07C5B3572C4FB7E1") is None
+        assert (
+            to_friendly_model_name(
+                "LINK 2 Wireless multiroom HiFi player",
+                device_id="FF98F08F07C5B3572C4FB7E1",
+            )
+            == "LINK 2 Wireless multiroom HiFi player"
+        )

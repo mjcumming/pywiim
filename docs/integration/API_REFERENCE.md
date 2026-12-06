@@ -1008,6 +1008,8 @@ await player.set_shuffle(enabled: bool)  # Preserves repeat state
 
 # Media playback
 await player.play_url(url: str, enqueue: str = "replace")  # Play URL; enqueue="add"|"next"|"replace"|"play"
+await player.set_av_transport_uri(uri: str, metadata: str = "")  # UPnP SetAVTransportURI + Play; metadata is caller DIDL-Lite
+await player.set_next_av_transport_uri(uri: str, metadata: str = "")  # UPnP SetNextAVTransportURI; one next item, not the queue
 await player.play_playlist(playlist_url: str)  # Play M3U playlist
 await player.play_preset(preset: int, index: int | None = None)  # Play preset; optional 1-based track index (e.g. index=1 = from start)
 result = await player.play_notification(url: str)  # Returns NotificationPlaybackResult

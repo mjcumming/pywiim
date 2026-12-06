@@ -240,6 +240,14 @@ class Player(PlayerBase):
         """Add URL to end of queue (requires UPnP client)."""
         await self._media_ctrl.add_to_queue(url, metadata)
 
+    async def set_av_transport_uri(self, uri: str, metadata: str = "") -> None:
+        """Play a URI with UPnP SetAVTransportURI and caller-supplied DIDL-Lite."""
+        await self._media_ctrl.set_av_transport_uri(uri, metadata)
+
+    async def set_next_av_transport_uri(self, uri: str, metadata: str = "") -> None:
+        """Set the next URI with UPnP SetNextAVTransportURI and caller-supplied DIDL-Lite."""
+        await self._media_ctrl.set_next_av_transport_uri(uri, metadata)
+
     async def insert_next(self, url: str, metadata: str = "") -> None:
         """Insert URL after current track (requires UPnP client)."""
         await self._media_ctrl.insert_next(url, metadata)
