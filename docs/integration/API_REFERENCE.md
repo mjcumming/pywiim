@@ -1914,6 +1914,8 @@ supported = await client.is_subwoofer_supported()
 connected = await client.is_subwoofer_connected()
 ```
 
+`supports_subwoofer` means the speaker has the subwoofer API. A level control also needs `status.plugged`: nothing plugged in means no level control.
+
 ### Get Subwoofer Status
 
 ```python
@@ -2019,6 +2021,8 @@ if player.supports_mcu_eq:
 ```
 
 Every setter reads the registers back. A level that is not a whole number in -5..+5 raises `ValueError` without sending anything; a write the speaker does not confirm raises `WiiMResponseError`. Setters raise `WiiMError` unless `supports_mcu_eq` is `True`.
+
+`mcu_sub_level` is the speaker's S register. Nothing in that read says a subwoofer is attached, so do not create a subwoofer level control from `supports_mcu_eq` alone. Night mode, bass and treble do not depend on one.
 
 | Device | Support | Notes |
 |--------|---------|-------|
