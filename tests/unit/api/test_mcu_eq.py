@@ -109,22 +109,30 @@ class FakeMcu:
         await self.server.wait_closed()
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        data = await reader.read(4096)
-        for payload in decode_mcu_frames(data):
-            self.received.append(payload)
-            if payload == MCU_EQ_QUERY:
-                for key in self.reply_keys:
-                    writer.write(encode_mcu_frame(f"MCU+PAS+{key}{format_mcu_value(self.registers[key])}&"))
-                try:
-                    await writer.drain()
-                except TimeoutError:  # a test that stalls the client's drain also patches this one
-                    pass
-                if self.keep_open:
-                    await asyncio.sleep(2)
-            elif self.apply_writes:
-                parsed = parse_mcu_eq_frames([payload])
-                self.registers.update(parsed)
-        writer.close()
+        try:
+            data = await reader.read(4096)
+            for payload in decode_mcu_frames(data):
+                self.received.append(payload)
+                if payload == MCU_EQ_QUERY:
+                    for key in self.reply_keys:
+                        writer.write(encode_mcu_frame(f"MCU+PAS+{key}{format_mcu_value(self.registers[key])}&"))
+                    try:
+                        await writer.drain()
+                    except TimeoutError:  # a test that stalls the client's drain also patches this one
+                        pass
+                    if self.keep_open:
+                        await asyncio.sleep(2)
+                elif self.apply_writes:
+                    parsed = parse_mcu_eq_frames([payload])
+                    self.registers.update(parsed)
+        finally:
+            # Close while this test's loop is still open. On Windows, a writer left for
+            # garbage collection raises "Event loop is closed" from StreamWriter.__del__.
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), timeout=0.5)
+            except (OSError, TimeoutError, ConnectionError):
+                pass
 
 
 @pytest.fixture(autouse=True)
