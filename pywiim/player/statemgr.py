@@ -1233,6 +1233,28 @@ class StateManager:
             except Exception as err:
                 _LOGGER.debug("Failed to fetch subwoofer status for %s: %s", self.player.host, err)
 
+        # MCU tone registers (bass/treble/sub level/night mode) — supports_mcu_eq from the connect-time
+        # passthrough probe. Configuration tier, so changes made in the vendor app show up within ~60s.
+        # A missing key means "not probed" (e.g. capabilities cached by an older version): don't touch the port.
+        mcu_eq_supported = self.player.client.capabilities.get("supports_mcu_eq", False)
+        should_fetch_mcu_eq = mcu_eq_supported is not False and (
+            full
+            or (
+                self._polling_strategy
+                and self._polling_strategy.should_fetch_configuration(self.player._last_mcu_eq_check, now=now)
+            )
+        )
+        if should_fetch_mcu_eq:
+            try:
+                mcu_eq_status = await self.player.client.get_mcu_eq_status_raw()
+                self.player._last_mcu_eq_check = now
+                if mcu_eq_status is not None:
+                    self.player._mcu_eq_status = mcu_eq_status
+                    if mcu_eq_supported is None:
+                        self.player.client._capabilities["supports_mcu_eq"] = True
+            except Exception as err:
+                _LOGGER.debug("Failed to fetch MCU EQ status for %s: %s", self.player.host, err)
+
         # 12V trigger — supports_trigger_out from static model (ADR 016/019); configuration-tier read.
         trigger_out_supported = bool(self.player.client.capabilities.get("supports_trigger_out", False))
         should_fetch_trigger_out = full or (

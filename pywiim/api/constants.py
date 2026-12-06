@@ -587,6 +587,11 @@ SUBWOOFER_DELAY_MAX = 200
 SUBWOOFER_PHASE_0 = 0
 SUBWOOFER_PHASE_180 = 180
 
+# MCU tone controls over the UART passthrough (see api/mcu_eq.py)
+MCU_EQ_DEFAULT_PORT = 8899
+MCU_EQ_LEVEL_MIN = -5
+MCU_EQ_LEVEL_MAX = 5
+
 # Audio output mode constants
 # Based on real-world device testing (Issue #160) and official WiiM API documentation:
 # hardware field values: 1=SPDIF, 2=AUX, 3=COAX, 4=varies by device, 7=varies, 8=USB
@@ -799,6 +804,9 @@ __all__ = [
     "SUBWOOFER_DELAY_MAX",
     "SUBWOOFER_PHASE_0",
     "SUBWOOFER_PHASE_180",
+    "MCU_EQ_DEFAULT_PORT",
+    "MCU_EQ_LEVEL_MIN",
+    "MCU_EQ_LEVEL_MAX",
     # PEQ (Parametric EQ) endpoints and constants
     "API_ENDPOINT_PEQ_GET_BAND",
     "API_ENDPOINT_PEQ_GET_SOURCE_BAND",

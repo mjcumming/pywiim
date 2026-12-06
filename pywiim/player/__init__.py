@@ -17,6 +17,7 @@ from ..api.ble_remote import (
 )
 from ..api.constants import DISPLAY_DEFAULT_BRIGHTNESS
 from ..api.dlna_out import DlnaRenderer, check_renderer_id
+from ..api.mcu_eq import McuEqStatus, is_valid_mcu_eq_registers
 from ..api.misc import select_digital_filter
 from ..api.subwoofer import SubwooferStatus
 from ..client import WiiMClient
@@ -722,6 +723,42 @@ class Player(PlayerBase):
             self._subwoofer_status["sub_delay"] = delay_ms
         if self._on_state_changed:
             self._on_state_changed()
+
+    # === MCU tone controls (Audio Pro, UART passthrough; gated by supports_mcu_eq) ===
+
+    async def get_mcu_eq_status(self) -> McuEqStatus | None:
+        """Read bass, treble, subwoofer level and night mode from the speaker MCU.
+
+        Returns:
+            McuEqStatus, or None if the registers could not be read.
+        """
+        registers = await self.client.get_mcu_eq_status_raw()
+        if registers:
+            self._mcu_eq_status = registers
+            return McuEqStatus.from_registers(registers)
+        return None
+
+    def _store_mcu_eq_readback(self, registers: dict[str, int]) -> None:
+        # Setters read the registers back; take the device's word for every register it reported.
+        self._mcu_eq_status = {**(self._mcu_eq_status or {}), **registers}
+        if self._on_state_changed:
+            self._on_state_changed()
+
+    async def set_mcu_bass(self, level: int) -> None:
+        """Set bass (-5..+5) on the speaker MCU."""
+        self._store_mcu_eq_readback(await self.client.set_mcu_bass(level))
+
+    async def set_mcu_treble(self, level: int) -> None:
+        """Set treble (-5..+5) on the speaker MCU."""
+        self._store_mcu_eq_readback(await self.client.set_mcu_treble(level))
+
+    async def set_mcu_sub_level(self, level: int) -> None:
+        """Set subwoofer output level (-5..+5) on the speaker MCU."""
+        self._store_mcu_eq_readback(await self.client.set_mcu_sub_level(level))
+
+    async def set_night_mode(self, enabled: bool) -> None:
+        """Turn night mode on or off on the speaker MCU."""
+        self._store_mcu_eq_readback(await self.client.set_night_mode(enabled))
 
     async def set_main_speaker_bass(self, enabled: bool) -> None:
         """Enable or disable bass output to the main speakers.
@@ -1734,6 +1771,45 @@ class Player(PlayerBase):
         if not self.client:
             return False
         return self.client.capabilities.get("supports_subwoofer") is True
+
+    @property
+    def supports_mcu_eq(self) -> bool:
+        """Whether MCU tone controls (bass, treble, sub level, night mode) are available.
+
+        Probed at capability detection by reading the registers over the UART passthrough.
+        """
+        if not self.client:
+            return False
+        return self.client.capabilities.get("supports_mcu_eq") is True
+
+    @property
+    def mcu_eq_status(self) -> McuEqStatus | None:
+        """Cached MCU tone settings (refreshed on the configuration tier, ~60s), or None if not read."""
+        if not is_valid_mcu_eq_registers(self._mcu_eq_status):
+            return None
+        return McuEqStatus.from_registers(self._mcu_eq_status)  # type: ignore[arg-type]
+
+    @property
+    def mcu_bass(self) -> int | None:
+        """Bass level (-5..+5) from cache, or None if not read."""
+        return self._mcu_eq_status.get("B") if self._mcu_eq_status else None
+
+    @property
+    def mcu_treble(self) -> int | None:
+        """Treble level (-5..+5) from cache, or None if not read."""
+        return self._mcu_eq_status.get("T") if self._mcu_eq_status else None
+
+    @property
+    def mcu_sub_level(self) -> int | None:
+        """Subwoofer output level (-5..+5) from cache, or None if not read."""
+        return self._mcu_eq_status.get("S") if self._mcu_eq_status else None
+
+    @property
+    def night_mode(self) -> bool | None:
+        """Whether night mode is on, from cache, or None if not read."""
+        if not self._mcu_eq_status or "M" not in self._mcu_eq_status:
+            return None
+        return self._mcu_eq_status["M"] != 0
 
     @property
     def main_speaker_bass(self) -> bool | None:

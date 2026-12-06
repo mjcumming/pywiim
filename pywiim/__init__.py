@@ -40,6 +40,8 @@ from .api.constants import (
     ALARM_TRIGGER_WEEKLY,
     ALARM_TRIGGER_WEEKLY_BITMASK,
     GEQ_PLUGIN_URI,
+    MCU_EQ_LEVEL_MAX,
+    MCU_EQ_LEVEL_MIN,
     OUTPUT_CHANNEL_LEFT,
     OUTPUT_CHANNEL_RIGHT,
     OUTPUT_CHANNEL_STEREO,
@@ -68,6 +70,7 @@ from .api.constants import (
     SUBWOOFER_PHASE_180,
 )
 from .api.dlna_out import DlnaRenderer
+from .api.mcu_eq import McuEqStatus
 from .api.peq import GraphicEQBand, GraphicEQSettings, PEQBand, PEQPresetInfo, PEQSettings, RoomCorrectionSettings
 from .api.subwoofer import SubwooferStatus
 from .backoff import BackoffController
@@ -194,6 +197,7 @@ __all__ = [
     "DlnaRenderer",
     # Subwoofer (WiiM Ultra)
     "SubwooferStatus",
+    "McuEqStatus",
     "SUBWOOFER_CROSSOVER_MIN",
     "SUBWOOFER_CROSSOVER_MAX",
     "SUBWOOFER_LEVEL_MIN",
@@ -202,6 +206,8 @@ __all__ = [
     "SUBWOOFER_DELAY_MAX",
     "SUBWOOFER_PHASE_0",
     "SUBWOOFER_PHASE_180",
+    "MCU_EQ_LEVEL_MIN",
+    "MCU_EQ_LEVEL_MAX",
     "STANDBY_TIMEOUTS",
     # Output channel names (Player.output_channel / set_output_channel)
     "OUTPUT_CHANNEL_STEREO",
