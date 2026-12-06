@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Remote charging when the battery is full** — a WiiM Remote 2 LE left on its charger after the battery is full reports `powerstatus` 17 (solid green LED, charging completed) and stays there until it is unplugged. pywiim treated anything other than 0 or 1 as no reading, so `charging` was `None` and Home Assistant showed unknown. `charging` is now `False` for 0 and 17, and `True` only for 1. Any other value still leaves `charging` as `None`, and `power_status` keeps that number in diagnostics. Reported from a WiiM Sound Lite (firmware `Linkplay.5.2.829446`) with a WiiM Remote 2 LE ([wiim#320](https://github.com/mjcumming/wiim/issues/320)).
+
 ## [3.0.11] - 2026-12-05
 
 ### Added

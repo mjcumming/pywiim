@@ -59,7 +59,8 @@ HID_SCANNING_RAW = (
 )
 
 
-# WiiM Remote 2 LE (rechargeable): powerstatus is 1 while it charges, 0 otherwise.
+# WiiM Remote 2 LE (rechargeable): powerstatus 1 while it charges, 0 off the charger,
+# 17 on the charger and full.
 HID_REMOTE_2_LE_CHARGING_RAW = (
     '{"status":"connected","error":0,"name":"WiiM Remote 2 LE","mac":"' + FAKE_REMOTE_MAC + '",'
     '"battery":90,"ver":"0014","rssi":-94,"powerstatus":1,"doubleclickdisable":0}'

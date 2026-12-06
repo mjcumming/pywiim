@@ -1,7 +1,7 @@
 # ADR 025: WiiM Voice Remote — Capability, State Sources, Volume Step, and Safety
 
 ## Status
-Accepted - 2026-11-23. Amended 2026-12-05: charging state for rechargeable remotes (section 6).
+Accepted - 2026-11-23. Amended 2026-12-05: charging state for rechargeable remotes (section 6). Amended 2026-12-06: `powerstatus` 17 is not charging.
 
 ## Context
 
@@ -45,20 +45,20 @@ The same command family also contains commands that pair, remove, or update the 
 
 ### 6. Charging state, only for remotes known to be rechargeable (added 2026-12-05)
 
-There are two remotes. The WiiM Voice Remote runs on replaceable batteries. The WiiM Remote 2 LE is rechargeable. Both send `powerstatus` in `getblehidstatus`: the Voice Remote always `0`, the Remote 2 LE `1` while it charges and `0` otherwise. `getStatusEx` `BleRemote_power_status` carried the same value in every capture. The Remote 2 LE responses come from a WiiM Sound Lite (firmware `Linkplay.5.2.829446`), see [mjcumming/wiim#320](https://github.com/mjcumming/wiim/issues/320).
+There are two remotes. The WiiM Voice Remote runs on replaceable batteries. The WiiM Remote 2 LE is rechargeable. Both send `powerstatus` in `getblehidstatus`: the Voice Remote always `0`. The Remote 2 LE sends `1` while it charges (LED flashing), `0` when it is off the charger, and `17` when it is on the charger and full (LED solid, which WiiM's FAQ calls "Charging completed"). `17` stays until the remote is unplugged. The 0 and 1 captures also had the same value in `getStatusEx` `BleRemote_power_status`. The 17 reading is from `getblehidstatus` only. The Remote 2 LE responses come from a WiiM Sound Lite (firmware `Linkplay.5.2.829446`), see [mjcumming/wiim#320](https://github.com/mjcumming/wiim/issues/320).
 
 - Source: `powerstatus` from the `getblehidstatus` read of section 2. No request is added and `getStatusEx` stays off the timer ([ADR 024](024-getstatusex-off-regular-poll.md)). A change shows within about 60 seconds, like battery.
 - `BleRemoteState.supports_charging` is `True` only when the name the speaker reports is in `RECHARGEABLE_REMOTE_NAMES`, today `"WiiM Remote 2 LE"`, matched exactly. The name is the only field that tells the two remotes apart: `powerstatus` is present on both, and `ver` is a firmware version. The name cannot be changed in the WiiM Home app.
-- `BleRemoteState.charging` is `True` or `False` when `supports_charging` is `True`, the remote is connected and `powerstatus` is `0` or `1`. Otherwise it is `None`.
+- `BleRemoteState.charging` is `True` when `supports_charging` is `True`, the remote is connected and `powerstatus` is `1`. It is `False` for `0` and `17`. Otherwise it is `None`. `17` is not charging: the battery is full and current has stopped. Home Assistant's charging sensor stays a binary sensor and keeps driving the battery icon.
 - A remote whose name is not listed gets `supports_charging` `False` and `charging` `None`, also when it is rechargeable. This is deliberate: no charging state is better than one that is always off on a battery remote. Adding a remote is one name in `RECHARGEABLE_REMOTE_NAMES` plus a captured response.
-- `BleRemoteState.power_status` and `diagnostics_dict()` keep the parsed `powerstatus` (`0`, `1` or `None`) for every remote, so an unlisted rechargeable remote can be recognised from a diagnostics file. The raw body is still not stored.
+- `BleRemoteState.power_status` and `diagnostics_dict()` keep the parsed `powerstatus` for every remote, including a value other than `0`, `1` or `17`, so a new value can be recognised from a diagnostics file. A non-integer is `None`. The raw body is still not stored.
 - `supports_charging` is a field of the remote's state, not a key in `client.capabilities` ([ADR 018](018-capabilities-dict-source-of-truth.md)). It describes the paired accessory, changes when another remote is paired, and no endpoint depends on it. The speaker-level capability stays `supports_ble_remote`. The name list is a model check, accepted here because the device reports nothing else that separates the remotes.
 - The remote's model needs no field of its own: `BleRemoteState.name` is the product name (`"WiiM Voice Remote"`, `"WiiM Remote 2 LE"`).
 
 ## Consequences
 - Integrations gate remote entities on `player.supports_ble_remote` and `player.ble_remote.paired`, and use `connected`/`battery`/`rssi` for availability.
 - Integrations create a charging entity only when `player.ble_remote.supports_charging` is `True`, and can use `player.ble_remote.name` as the remote's model.
-- What `powerstatus` reports while a full Remote 2 LE stays on its charger is **not tested**.
+- A second "on the charger" entity is not exposed. `17` and `0` are both `charging` `False`; the raw `power_status` is the record of which one it was.
 - A speaker with a paired remote costs one `getblehidstatus` per minute. A speaker that can have a remote, and does not, costs that call every 5 minutes. `getStatusEx` is not added to the timer.
 - Behaviour on other models, after the remote is forgotten and re-paired, and for volume step values outside 1–5 is **not tested**.
 - Pairing and firmware update of the remote stay in the WiiM Home app.

@@ -406,7 +406,7 @@ remote.firmware    # "0054" (the app shows "Version 54")
 remote.battery     # 0-100 from getblehidstatus, None while not connected; can lag after a battery change
 remote.rssi        # dBm from getblehidstatus, None while not connected
 remote.supports_charging  # True only for a rechargeable remote pywiim knows ("WiiM Remote 2 LE")
-remote.charging    # True/False; None unless supports_charging and connected
+remote.charging    # True for powerstatus 1; False for 0 (off the charger) and 17 (full, still on the charger); None otherwise
 
 # Volume step: 1 Fine Adjustment (default) ... 5 Quick Adjustment
 player.remote_volume_step                  # cached 1-5, None if unknown
@@ -425,7 +425,9 @@ app, so use it as the remote's model. Create a charging entity only when
 `remote.supports_charging` is `True`: a remote on replaceable batteries, and a rechargeable
 remote whose name is not in `RECHARGEABLE_REMOTE_NAMES` yet, has `supports_charging` `False`
 and `charging` `None`. `charging` comes from the same `getblehidstatus` read, so it follows a
-plug or unplug within about 60 seconds.
+plug or unplug within about 60 seconds. On a Remote 2 LE, `powerstatus` 17 means the battery is
+full and the remote is still on the charger; that is `charging` `False`, and the raw number stays
+in diagnostics as `power_status`.
 
 #### DLNA Out (cast to DLNA renderers)
 
