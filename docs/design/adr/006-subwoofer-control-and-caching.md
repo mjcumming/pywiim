@@ -33,5 +33,6 @@ Subwoofer support is a **`supports_*` entry in `client.capabilities`**; applicat
 
 ## Consequences
 - Integrations must check **`player.supports_subwoofer`** (strict **`True`**) before exposing controls.
+- A level control also requires a connected subwoofer (`SubwooferStatus.plugged` / `player.subwoofer_status["plugged"]`). `supports_subwoofer` only means the speaker has the API.
 - Documentation should prefer **`get_subwoofer_status()`** / **`SubwooferStatus`** for typed access; the **`subwoofer_status`** property remains the raw cache for backward compatibility.
 - Changes to probe heuristics or cadence affect HA and other consumers—treat as a **minor version** discussion if behavior visible to users changes.

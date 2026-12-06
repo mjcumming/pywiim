@@ -303,17 +303,20 @@ scanning:    not paired: name "", mac "00:00:00:00:00:00", ver "", rssi 0
 
 `powerstatus` is the charging state. A WiiM Voice Remote (replaceable batteries) always sends
 `0`. A WiiM Remote 2 LE (rechargeable; seen on a WiiM Sound Lite, firmware
-`Linkplay.5.2.829446`) sends `1` while it charges, and `getStatusEx` `BleRemote_power_status`
-has the same value:
+`Linkplay.5.2.829446`) sends `1` while it charges and `0` when it is off the charger.
+`getStatusEx` `BleRemote_power_status` had the same value in those captures. Once the battery
+is full and the remote stays on the charger, `powerstatus` is `17` (solid green LED, "Charging
+completed") and it stays at `17` until the remote is unplugged:
 
 ```text
 charging:     {"status":"connected","error":0,"name":"WiiM Remote 2 LE","mac":"<BLE MAC>","battery":90,"ver":"0014","rssi":-94,"powerstatus":1,"doubleclickdisable":0}
 not charging: same keys; "battery":100, "powerstatus":0
+full, plugged: same keys; "battery":100, "powerstatus":17
 ```
 
 The name is the only field that tells the two remotes apart, so pywiim reports `charging` only
-for the names in `RECHARGEABLE_REMOTE_NAMES` (`"WiiM Remote 2 LE"`). What `powerstatus` reports
-while a full remote stays on its charger is not tested.
+for the names in `RECHARGEABLE_REMOTE_NAMES` (`"WiiM Remote 2 LE"`). `charging` is `True` for
+`1`, `False` for `0` and `17`, and `None` for any other value. The parsed number is kept.
 
 `getblehidstatus` `battery` lags after a battery change (0 right after, 100 on a later read; the
 delay is unknown). pywiim uses that value anyway. `getStatusEx` is not polled to freshen it.

@@ -1,7 +1,7 @@
 # ADR 027: MCU Tone Controls over the UART Passthrough
 
 ## Status
-Proposed - 2026-12-06
+Accepted - 2026-12-06
 
 ## Context
 
@@ -33,11 +33,11 @@ The protocol was first documented by [jonatanpolak/ha-audiopro](https://github.c
 
 4. **Cadence.** The player reads the registers on a full refresh and on the configuration tier (~60 s), like the subwoofer status. The unsolicited frames are not used yet; listening for them would need a long-lived connection and is left for later.
 
-5. **Scope ([ADR 023](023-daily-use-surface.md)).** Night mode is a daily control (late-evening listening) and a natural automation target. Bass, treble and subwoofer level are the EQ choice a listener makes on a speaker whose only EQ is these three. V and W are left out of the API because the vendor app does not offer them. A speaker without the capability pays nothing: no probe unless it is Audio Pro with `uart_pass_port`, and no polling unless the probe succeeded.
+5. **Scope ([ADR 023](023-daily-use-surface.md)).** Night mode is a daily control (late-evening listening) and a natural automation target. Bass and treble are the tone controls on a speaker whose only EQ is these. The S register is read and can be set, and it does not say whether a subwoofer is connected. V and W are left out of the API because the vendor app does not offer them. A speaker without the capability pays nothing: no probe unless it is Audio Pro with `uart_pass_port`, and no polling unless the probe succeeded.
 
 ## Consequences
 
-- Integrations gate night mode and bass/treble/sub controls on `player.supports_mcu_eq` ([ADR 018](018-capabilities-dict-source-of-truth.md)).
+- Integrations gate night mode and bass/treble on `player.supports_mcu_eq` ([ADR 018](018-capabilities-dict-source-of-truth.md)).
 - Other Audio Pro models that report `uart_pass_port` are probed and get the controls if their MCU answers the same way. Ranges and register meaning are verified only on the C20.
-- The subwoofer level is exposed even when no subwoofer is connected. The registers do not say whether one is.
+- `mcu_sub_level` is the S register. The MCU does not say whether a subwoofer is connected, so an integration must not create a subwoofer level control from `supports_mcu_eq` alone. Night mode, bass and treble do not depend on a subwoofer.
 - A firewall that allows HTTPS to the speaker but not the passthrough port shows up as `supports_mcu_eq` `False` (refused) or `None` (dropped).

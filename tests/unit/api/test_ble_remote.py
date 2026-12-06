@@ -196,15 +196,17 @@ class TestCharging:
             (0, 0),
             ("1", 1),
             ("0", 0),
-            (2, None),
-            (-1, None),
+            (17, 17),
+            ("17", 17),
+            (2, 2),
+            (-1, -1),
             ("x", None),
             ("", None),
             (None, None),
             (True, None),
         ],
     )
-    def test_power_status_is_parsed_as_0_or_1(self, powerstatus, expected):
+    def test_power_status_keeps_the_reported_integer(self, powerstatus, expected):
         identity = parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "powerstatus": powerstatus})
         assert identity is not None
         assert identity.power_status == expected
@@ -235,6 +237,19 @@ class TestCharging:
         assert state is not None
         assert (state.supports_charging, state.charging, state.battery) == (True, False, 100)
 
+    def test_remote_2_le_full_on_the_charger_is_not_charging(self):
+        """powerstatus 17 is a full battery still on the charger, not a missing reading."""
+        state = build_ble_remote_state(
+            parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "battery": 100, "powerstatus": 17})
+        )
+        assert state is not None
+        assert (state.supports_charging, state.charging, state.power_status) == (True, False, 17)
+
+    def test_remote_2_le_unknown_power_status_keeps_the_raw_value(self):
+        state = build_ble_remote_state(parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "powerstatus": 2}))
+        assert state is not None
+        assert (state.charging, state.power_status) == (None, 2)
+
     def test_remote_2_le_not_connected_has_no_charging(self):
         state = build_ble_remote_state(parse_ble_remote_identity(HID_REMOTE_2_LE_NOT_CONNECTED))
         assert state is not None
@@ -242,7 +257,7 @@ class TestCharging:
         assert (state.supports_charging, state.charging) == (True, None)
         assert state.power_status is None
 
-    @pytest.mark.parametrize("powerstatus", [2, "x", None])
+    @pytest.mark.parametrize("powerstatus", ["x", None])
     def test_remote_2_le_unreadable_power_status_has_no_charging(self, powerstatus):
         state = build_ble_remote_state(
             parse_ble_remote_identity({**HID_REMOTE_2_LE_CHARGING, "powerstatus": powerstatus})

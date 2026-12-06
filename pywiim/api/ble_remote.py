@@ -10,8 +10,9 @@ Sources (see ADR 025):
   not. That flag is read from the device info already fetched at connect. The regular poll does
   not call ``getStatusEx`` again for the remote (ADR 024).
 - ``getblehidstatus`` is the remote read: connected, battery, RSSI, name, MAC, firmware, and
-  ``powerstatus`` (1 while a rechargeable remote charges). Battery can lag after a battery change.
-  While the remote is not connected, battery, RSSI and charging are reported as None.
+  ``powerstatus``. On a WiiM Remote 2 LE, 1 means charging, 0 means off the charger, and 17 means
+  on the charger with a full battery. Battery can lag after a battery change. While the remote is
+  not connected, battery, RSSI and charging are reported as None.
 - Charging is reported only for the remotes in ``RECHARGEABLE_REMOTE_NAMES``. A remote on
   replaceable batteries also sends ``powerstatus`` (always 0), so the name decides.
 - ``get_remote_volume_step`` / ``set_remote_volume_step:N`` (N = 1-5) read and write the setting.
@@ -57,6 +58,12 @@ REMOTE_VOLUME_STEPS: Mapping[int, str] = MappingProxyType(
 # add its name here once a real response is known (ADR 025).
 RECHARGEABLE_REMOTE_NAMES: frozenset[str] = frozenset({"WiiM Remote 2 LE"})
 
+# Remote 2 LE powerstatus. 1 is charging (LED flashing). 0 is off the charger. 17 is on the
+# charger and full (LED solid, "Charging completed"); it stays at 17 until unplugged. Any other
+# integer leaves charging unknown and is kept on power_status for diagnostics.
+_CHARGING = 1
+_NOT_CHARGING = frozenset({0, 17})
+
 _UNPAIRED_MAC = "00:00:00:00:00:00"
 
 
@@ -79,7 +86,7 @@ class BleRemoteIdentity:
         firmware: Remote firmware string such as ``"0054"``, or None.
         battery: Battery percent from this response. It can lag after a battery change.
         rssi: Signal strength in dBm from this response, including a stale value while disconnected.
-        power_status: ``powerstatus`` from this response when it is 0 or 1, else None.
+        power_status: ``powerstatus`` from this response when it is an integer, else None.
     """
 
     status: str
@@ -110,10 +117,12 @@ class BleRemoteState:
         rssi: Signal strength in dBm from ``getblehidstatus``; None while not connected.
         supports_charging: True when the remote's name is in ``RECHARGEABLE_REMOTE_NAMES``.
             False for a remote on replaceable batteries and for a name that is not listed.
-        charging: Whether the remote is charging. None unless ``supports_charging`` is True, the
-            remote is connected and ``powerstatus`` is 0 or 1.
-        power_status: ``powerstatus`` as reported (0 or 1) while connected, whatever the remote;
-            None otherwise. For diagnostics: use ``charging``.
+        charging: Whether the remote is charging. True for ``powerstatus`` 1, False for 0 and 17.
+            None unless ``supports_charging`` is True, the remote is connected and ``powerstatus``
+            is one of those values.
+        power_status: ``powerstatus`` as reported while connected, whatever the remote, including
+            a value ``charging`` does not understand. None when it is not an integer or the remote
+            is not connected. For diagnostics: use ``charging``.
     """
 
     paired: bool | None
@@ -171,7 +180,7 @@ def parse_ble_remote_identity(parsed: Any) -> BleRemoteIdentity | None:
         firmware=firmware or None if paired else None,
         battery=_int_or_none(parsed.get("battery"), 0, 100),
         rssi=_int_or_none(parsed.get("rssi")),
-        power_status=_int_or_none(parsed.get("powerstatus"), 0, 1),
+        power_status=_int_or_none(parsed.get("powerstatus")),
     )
 
 
@@ -187,12 +196,24 @@ def _int_or_none(value: Any, low: int | None = None, high: int | None = None) ->
     return number
 
 
+def _charging(supports_charging: bool, power_status: int | None) -> bool | None:
+    """True for powerstatus 1, False for 0 and 17, None when charging is not known."""
+    if not supports_charging:
+        return None
+    if power_status == _CHARGING:
+        return True
+    if power_status in _NOT_CHARGING:
+        return False
+    return None
+
+
 def build_ble_remote_state(identity: BleRemoteIdentity | None) -> BleRemoteState | None:
     """Build remote state from one ``getblehidstatus`` read.
 
     Battery, RSSI and charging are None unless ``status`` is ``connected``. The battery value can
     lag after a battery change. Charging is reported only for a remote whose name is in
-    ``RECHARGEABLE_REMOTE_NAMES``. Returns None when the identity has not been read.
+    ``RECHARGEABLE_REMOTE_NAMES``: True for ``powerstatus`` 1, False for 0 and 17, None for any
+    other value. Returns None when the identity has not been read.
     """
     if identity is None:
         return None
@@ -208,7 +229,7 @@ def build_ble_remote_state(identity: BleRemoteIdentity | None) -> BleRemoteState
         battery=identity.battery if connected else None,
         rssi=identity.rssi if connected else None,
         supports_charging=supports_charging,
-        charging=bool(power_status) if supports_charging and power_status is not None else None,
+        charging=_charging(supports_charging, power_status),
         power_status=power_status,
     )
 
