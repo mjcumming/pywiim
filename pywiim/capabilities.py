@@ -214,6 +214,9 @@ async def _probe_supports_mcu_eq(client: Any, device_info: DeviceInfo, capabilit
     except WiiMConnectionError as err:
         _LOGGER.debug("MCU EQ probe host=%s port=%s: unsupported (%s)", host, port, err)
         return False
+    except Exception as err:  # noqa: BLE001 — a probe must never break capability detection (ADR 016)
+        _LOGGER.warning("MCU EQ probe host=%s port=%s: inconclusive after unexpected error: %s", host, port, err)
+        return None
     supported = is_valid_mcu_eq_registers(registers)
     _LOGGER.debug("MCU EQ probe host=%s port=%s: supported=%s registers=%s", host, port, supported, registers)
     return supported

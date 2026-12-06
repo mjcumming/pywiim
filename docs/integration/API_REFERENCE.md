@@ -2016,7 +2016,7 @@ if player.supports_mcu_eq:
     player.night_mode, player.mcu_bass, player.mcu_treble, player.mcu_sub_level
 ```
 
-Every setter reads the registers back. A level outside -5..+5 raises `ValueError` without sending anything; a write the speaker does not confirm raises `WiiMResponseError`.
+Every setter reads the registers back. A level that is not a whole number in -5..+5 raises `ValueError` without sending anything; a write the speaker does not confirm raises `WiiMResponseError`. Setters raise `WiiMError` unless `supports_mcu_eq` is `True`.
 
 | Device | Support | Notes |
 |--------|---------|-------|

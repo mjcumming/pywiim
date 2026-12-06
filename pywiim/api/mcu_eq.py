@@ -44,12 +44,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from ..exceptions import WiiMConnectionError, WiiMResponseError, WiiMTimeoutError
-from .constants import (
-    MCU_EQ_DEFAULT_PORT,
-    MCU_EQ_LEVEL_MAX,
-    MCU_EQ_LEVEL_MIN,
-)
+from ..exceptions import WiiMConnectionError, WiiMError, WiiMResponseError, WiiMTimeoutError
+from .constants import MCU_EQ_LEVEL_MAX, MCU_EQ_LEVEL_MIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +62,8 @@ MCU_EQ_KNOWN_KEYS = frozenset({"B", "T", "S", "M", "V", "W"})
 _WRITE_SETTLE_SECONDS = 0.12
 # How long to collect reply frames to a query before giving up on missing registers.
 _QUERY_LISTEN_SECONDS = 1.5
+# Once the required registers are in, how long to wait for the optional ones.
+_QUERY_TRAILING_SECONDS = 0.15
 
 
 def encode_mcu_frame(payload: str) -> bytes:
@@ -186,8 +184,11 @@ class McuEqAPI:
     _mcu_lock: asyncio.Lock | None = None
 
     def _mcu_port(self) -> int:
+        # No default port: a device the capability probe never reached gets no passthrough traffic.
         port = self._capabilities.get("mcu_uart_port")  # type: ignore[attr-defined]
-        return int(port) if port else MCU_EQ_DEFAULT_PORT
+        if not port:
+            raise WiiMError("MCU tone controls are not available: no passthrough port was detected")
+        return int(port)
 
     def _get_mcu_lock(self) -> asyncio.Lock:
         # One exchange at a time: the MCU answers every open connection, so
@@ -237,7 +238,12 @@ class McuEqAPI:
         buffer = bytearray()
         try:
             writer.write(encode_mcu_frame(MCU_EQ_QUERY))
-            await asyncio.wait_for(writer.drain(), timeout=self.timeout)  # type: ignore[attr-defined]
+            try:
+                await asyncio.wait_for(writer.drain(), timeout=self.timeout)  # type: ignore[attr-defined]
+            except TimeoutError as err:
+                raise WiiMTimeoutError(
+                    f"Timed out sending to MCU passthrough port {port}", endpoint=f"tcp:{port}", last_error=err
+                ) from err
             deadline = time.monotonic() + _QUERY_LISTEN_SECONDS
             while (remaining := deadline - time.monotonic()) > 0:
                 try:
@@ -250,6 +256,9 @@ class McuEqAPI:
                 registers = parse_mcu_eq_frames(decode_mcu_frames(bytes(buffer)))
                 if MCU_EQ_KNOWN_KEYS <= registers.keys():
                     return registers
+                if MCU_EQ_REQUIRED_KEYS <= registers.keys():
+                    # A model without V or W would otherwise hold the lock for the whole window.
+                    deadline = min(deadline, time.monotonic() + _QUERY_TRAILING_SECONDS)
         except OSError as err:
             raise WiiMConnectionError(
                 f"MCU passthrough read failed on port {port}: {err}", endpoint=f"tcp:{port}", last_error=err
@@ -267,6 +276,7 @@ class McuEqAPI:
         Raises:
             WiiMConnectionError: The passthrough port refused or dropped the connection.
             WiiMTimeoutError: The connection timed out.
+            WiiMError: No port given and none was detected.
         """
         async with self._get_mcu_lock():
             return await self._mcu_query_registers(port or self._mcu_port())
@@ -275,7 +285,7 @@ class McuEqAPI:
         """Read the MCU tone registers as ``{key: value}``, or None if unavailable."""
         try:
             registers = await self.query_mcu_eq_registers()
-        except (WiiMConnectionError, WiiMTimeoutError) as err:
+        except WiiMError as err:
             _LOGGER.debug("MCU EQ read failed for %s: %s", self.host, err)  # type: ignore[attr-defined]
             return None
         return registers if is_valid_mcu_eq_registers(registers) else None
@@ -302,6 +312,9 @@ class McuEqAPI:
 
     @staticmethod
     def _check_level(name: str, level: int) -> int:
+        # Whole steps only: 2.7 must not be sent as 2 and reported as applied.
+        if isinstance(level, bool) or not isinstance(level, (int, float)) or int(level) != level:
+            raise ValueError(f"{name} must be a whole number, got {level!r}")
         if not MCU_EQ_LEVEL_MIN <= level <= MCU_EQ_LEVEL_MAX:
             raise ValueError(f"{name} must be between {MCU_EQ_LEVEL_MIN} and {MCU_EQ_LEVEL_MAX}, got {level}")
         return int(level)

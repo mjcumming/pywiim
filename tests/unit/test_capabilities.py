@@ -1271,3 +1271,9 @@ class TestMcuEqProbe:
 
         assert capabilities["supports_mcu_eq"] is False
         mock_client.query_mcu_eq_registers.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_is_inconclusive_not_fatal(self):
+        client = AsyncMock()
+        client.query_mcu_eq_registers = AsyncMock(side_effect=TimeoutError())
+        assert await _probe_supports_mcu_eq(client, self.C20_INFO, {"vendor": "audio_pro"}) is None

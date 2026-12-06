@@ -588,7 +588,6 @@ SUBWOOFER_PHASE_0 = 0
 SUBWOOFER_PHASE_180 = 180
 
 # MCU tone controls over the UART passthrough (see api/mcu_eq.py)
-MCU_EQ_DEFAULT_PORT = 8899
 MCU_EQ_LEVEL_MIN = -5
 MCU_EQ_LEVEL_MAX = 5
 
@@ -804,7 +803,6 @@ __all__ = [
     "SUBWOOFER_DELAY_MAX",
     "SUBWOOFER_PHASE_0",
     "SUBWOOFER_PHASE_180",
-    "MCU_EQ_DEFAULT_PORT",
     "MCU_EQ_LEVEL_MIN",
     "MCU_EQ_LEVEL_MAX",
     # PEQ (Parametric EQ) endpoints and constants

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 from ..api.ble_remote import (
@@ -730,35 +730,46 @@ class Player(PlayerBase):
         """Read bass, treble, subwoofer level and night mode from the speaker MCU.
 
         Returns:
-            McuEqStatus, or None if the registers could not be read.
+            McuEqStatus, or None if the device has no MCU tone controls or the read failed.
         """
+        # None (probe inconclusive) may still read; False means the device must not get passthrough traffic.
+        if not self.client or self.client.capabilities.get("supports_mcu_eq", False) is False:
+            return None
         registers = await self.client.get_mcu_eq_status_raw()
         if registers:
             self._mcu_eq_status = registers
             return McuEqStatus.from_registers(registers)
         return None
 
-    def _store_mcu_eq_readback(self, registers: dict[str, int]) -> None:
-        # Setters read the registers back; take the device's word for every register it reported.
+    async def _set_mcu_register(self, write: Callable[[], Awaitable[dict[str, int]]]) -> None:
+        if not self.supports_mcu_eq:
+            raise WiiMError("MCU tone controls (night mode, bass, treble) are not supported on this device")
+        try:
+            registers = await write()
+        except WiiMError:
+            # The write may have landed even though its readback failed: read again on the next refresh.
+            self._last_mcu_eq_check = 0
+            raise
+        # The readback is the device's word for every register it reported.
         self._mcu_eq_status = {**(self._mcu_eq_status or {}), **registers}
         if self._on_state_changed:
             self._on_state_changed()
 
     async def set_mcu_bass(self, level: int) -> None:
         """Set bass (-5..+5) on the speaker MCU."""
-        self._store_mcu_eq_readback(await self.client.set_mcu_bass(level))
+        await self._set_mcu_register(lambda: self.client.set_mcu_bass(level))
 
     async def set_mcu_treble(self, level: int) -> None:
         """Set treble (-5..+5) on the speaker MCU."""
-        self._store_mcu_eq_readback(await self.client.set_mcu_treble(level))
+        await self._set_mcu_register(lambda: self.client.set_mcu_treble(level))
 
     async def set_mcu_sub_level(self, level: int) -> None:
         """Set subwoofer output level (-5..+5) on the speaker MCU."""
-        self._store_mcu_eq_readback(await self.client.set_mcu_sub_level(level))
+        await self._set_mcu_register(lambda: self.client.set_mcu_sub_level(level))
 
     async def set_night_mode(self, enabled: bool) -> None:
         """Turn night mode on or off on the speaker MCU."""
-        self._store_mcu_eq_readback(await self.client.set_night_mode(enabled))
+        await self._set_mcu_register(lambda: self.client.set_night_mode(enabled))
 
     async def set_main_speaker_bass(self, enabled: bool) -> None:
         """Enable or disable bass output to the main speakers.

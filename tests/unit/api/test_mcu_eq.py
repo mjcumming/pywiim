@@ -23,7 +23,7 @@ from pywiim.api.mcu_eq import (
     parse_mcu_value,
 )
 from pywiim.client import WiiMClient
-from pywiim.exceptions import WiiMConnectionError, WiiMResponseError
+from pywiim.exceptions import WiiMConnectionError, WiiMError, WiiMResponseError, WiiMTimeoutError
 
 C20_REPLY = ["MCU+PAS+B00&", "MCU+PAS+T-2&", "MCU+PAS+V00&", "MCU+PAS+M01&", "MCU+PAS+S03&", "MCU+PAS+W02&"]
 
@@ -96,6 +96,7 @@ class FakeMcu:
         self.apply_writes = apply_writes
         self.reply_keys = reply_keys
         self.received: list[str] = []
+        self.keep_open = False
         self.server: asyncio.base_events.Server | None = None
 
     async def start(self) -> int:
@@ -115,6 +116,8 @@ class FakeMcu:
                 for key in self.reply_keys:
                     writer.write(encode_mcu_frame(f"MCU+PAS+{key}{format_mcu_value(self.registers[key])}&"))
                 await writer.drain()
+                if self.keep_open:
+                    await asyncio.sleep(2)
             elif self.apply_writes:
                 parsed = parse_mcu_eq_frames([payload])
                 self.registers.update(parsed)
@@ -202,3 +205,49 @@ class TestMcuEqClient:
                 await client.set_night_mode(False)
         finally:
             await client.close()
+
+
+class TestMcuEqReviewFixes:
+    @pytest.mark.asyncio
+    async def test_no_detected_port_sends_nothing(self):
+        client = WiiMClient("127.0.0.1", capabilities={})
+        try:
+            assert await client.get_mcu_eq_status_raw() is None
+            with pytest.raises(WiiMError):
+                await client.set_night_mode(True)
+        finally:
+            await client.close()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("level", [2.7, -0.5, True, "3"])
+    async def test_non_integer_level_is_rejected_before_sending(self, fake_mcu, level):
+        mcu, client = fake_mcu
+        with pytest.raises(ValueError):
+            await client.set_mcu_bass(level)
+        assert mcu.received == []
+
+    @pytest.mark.asyncio
+    async def test_integral_float_is_accepted(self, fake_mcu):
+        mcu, client = fake_mcu
+        await client.set_mcu_bass(2.0)
+        assert mcu.received[0] == "MCU+PAS+B02&"
+
+    @pytest.mark.asyncio
+    async def test_reply_without_optional_registers_returns_quickly(self, fake_mcu):
+        mcu, client = fake_mcu
+        mcu.reply_keys = "BTSM"
+        mcu.keep_open = True
+        start = asyncio.get_running_loop().time()
+        assert await client.get_mcu_eq_status_raw() == {"B": 0, "T": 0, "S": 0, "M": 0}
+        assert asyncio.get_running_loop().time() - start < 1.0
+
+    @pytest.mark.asyncio
+    async def test_send_timeout_is_a_wiim_timeout(self, fake_mcu, monkeypatch):
+        _mcu, client = fake_mcu
+
+        async def stalled_drain(self):
+            raise TimeoutError
+
+        monkeypatch.setattr(asyncio.StreamWriter, "drain", stalled_drain)
+        with pytest.raises(WiiMTimeoutError):
+            await client.query_mcu_eq_registers()
