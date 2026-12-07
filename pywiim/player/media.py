@@ -457,9 +457,7 @@ class MediaControl:
             WiiMError: If the player has no UPnP client, or a follower has no group.
         """
         if self.player.group is not None:
-            if await self._route_slave_command(
-                lambda: self.player.group.master.set_av_transport_uri(uri, metadata)
-            ):
+            if await self._route_slave_command(lambda: self.player.group.master.set_av_transport_uri(uri, metadata)):
                 return
         elif self.player.is_slave:
             raise WiiMError("Slave player not linked to group")
