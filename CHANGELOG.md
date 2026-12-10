@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.14] - 2026-12-10
+
+### Fixed
+
+- **Volume percent rounding** — `set_volume(0.29)`, `set_volume(0.57)` and `set_volume(0.58)` were sent as 28, 56 and 57. `int(level * 100)` truncates those floats. The command, the cached level, UPnP and poll volume conversion, and the MCP volume display now use `round()`. The 0.0–1.0 argument is unchanged. Music Assistant was sending `setPlayerCmd:vol:<percent>` itself to avoid this ([music-assistant/server#8197](https://github.com/music-assistant/server/pull/8197)).
+
 ## [3.0.13] - 2026-12-10
 
 ### Fixed

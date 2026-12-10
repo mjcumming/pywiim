@@ -33,7 +33,7 @@ class VolumeControl:
         await self.player.client.set_volume(volume)
 
         # Update cached state immediately (optimistic)
-        volume_int = int(max(0.0, min(volume, 1.0)) * 100)
+        volume_int = round(max(0.0, min(volume, 1.0)) * 100)
         if self.player._status_model:
             self.player._status_model.volume = volume_int
 

@@ -119,7 +119,7 @@ class PlaybackAPI:
         Raises:
             WiiMError: If the request fails.
         """
-        vol_pct = int(max(0.0, min(volume, 1.0)) * 100)
+        vol_pct = round(max(0.0, min(volume, 1.0)) * 100)
         endpoint = f"{API_ENDPOINT_VOLUME}{vol_pct}"
         _LOGGER.info("Sending volume API request: %s to %s (%.0f%%)", endpoint, self._host, vol_pct)  # type: ignore[attr-defined]
         try:
