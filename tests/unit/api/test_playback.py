@@ -145,6 +145,18 @@ class TestPlaybackAPIVolume:
         assert "setPlayerCmd:vol:50" in call_args[0]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("level", "percent"), [(0.29, 29), (0.57, 57), (0.58, 58)])
+    async def test_set_volume_rounds_inexact_percent(self, mock_client, level, percent):
+        """0.29, 0.57 and 0.58 are sent as 29, 57 and 58."""
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="OK"))
+        mock_client._host = "192.168.1.100"
+
+        await mock_client.set_volume(level)
+
+        call_args = mock_client._request.call_args[0]
+        assert f"setPlayerCmd:vol:{percent}" in call_args[0]
+
+    @pytest.mark.asyncio
     async def test_set_volume_clamps_above_max(self, mock_client):
         """Test volume clamps values above 1.0."""
         mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="OK"))

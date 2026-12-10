@@ -426,6 +426,18 @@ class TestPlayerVolumeControl:
         mock_client.set_volume.assert_called_once_with(0.5)
 
     @pytest.mark.asyncio
+    async def test_set_volume_cache_rounds_inexact_percent(self, mock_client):
+        """Cached level for 0.29 stays 29%, which int() would store as 28."""
+        from pywiim.player import Player
+
+        mock_client.set_volume = AsyncMock()
+
+        player = Player(mock_client)
+        await player.set_volume(0.29)
+
+        assert player.volume_level == 0.29
+
+    @pytest.mark.asyncio
     async def test_set_mute(self, mock_client):
         """Test setting mute."""
         from pywiim.player import Player

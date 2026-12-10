@@ -240,7 +240,7 @@ class StateManager:
             # Convert volume to int (0-100) if it's a float (0.0-1.0)
             volume = data.get("volume")
             if isinstance(volume, float) and 0.0 <= volume <= 1.0:
-                volume = int(volume * 100)
+                volume = round(volume * 100)
             elif volume is not None:
                 volume = int(volume)
 
@@ -274,7 +274,7 @@ class StateManager:
                 vol = merged.get("volume")
                 if vol is not None:
                     if isinstance(vol, float) and 0.0 <= vol <= 1.0:
-                        self.player._status_model.volume = int(vol * 100)
+                        self.player._status_model.volume = round(vol * 100)
                     else:
                         self.player._status_model.volume = int(vol)
                 # Note: We don't set to None here to preserve existing value if merged state has None
@@ -701,7 +701,7 @@ class StateManager:
             # Convert volume to int (0-100) if it's a float (0.0-1.0)
             volume = status_dict.get("volume")
             if isinstance(volume, float) and 0.0 <= volume <= 1.0:
-                volume = int(volume * 100)
+                volume = round(volume * 100)
             elif volume is not None:
                 volume = int(volume)
 

@@ -55,7 +55,7 @@ def _run_server() -> None:
             player = await ctx.get_player(device_name=device_name, device_ip=device_ip)
             parts = [
                 f"State: {player.state}",
-                f"Volume: {int((player.volume_level or 0) * 100)}%",
+                f"Volume: {round((player.volume_level or 0) * 100)}%",
                 f"Mute: {player.is_muted}",
                 f"Source: {player.source or 'unknown'}",
                 f"Role: {player.role}",
@@ -190,7 +190,7 @@ def _run_server() -> None:
                 await player.set_volume(level / 100.0)
                 return f"Volume set to {level}%."
             vol = player.volume_level
-            return f"Volume: {int((vol or 0) * 100)}%"
+            return f"Volume: {round((vol or 0) * 100)}%"
         except ValueError as e:
             return str(e)
         except (WiiMError, Exception) as e:
