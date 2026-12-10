@@ -9,7 +9,12 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..api.audio_settings import channel_mode_value
-from ..api.constants import API_ENDPOINT_GET_CHANNEL_BALANCE, AUDIO_OUTPUT_NAME_DLNA_OUT, CHANNEL_MODE_MAP
+from ..api.constants import (
+    API_ENDPOINT_GET_CHANNEL_BALANCE,
+    AUDIO_OUTPUT_NAME_DLNA_OUT,
+    CHANNEL_MODE_MAP,
+    output_mode_int_for_probed_name,
+)
 from ..capabilities import _channel_balance_probe_success
 from ..exceptions import WiiMError, WiiMResponseError
 from ..normalize import canonical_source_key, source_rename_reverse
@@ -295,6 +300,13 @@ class AudioConfiguration:
         Args:
             mode: Either a friendly name string or mode integer (0-4).
         """
+        # A probed row's label can be Speaker Out while its mode string is AUX
+        # (WiiM_AMP firmware 5.0). Send that row's integer, not the static map.
+        if isinstance(mode, str):
+            resolved = output_mode_int_for_probed_name(mode, self.player._sound_card_output_modes or [])
+            if resolved is not None:
+                mode = resolved
+
         # Call API (raises on failure)
         await self.player.client.set_audio_output_mode(mode)
 

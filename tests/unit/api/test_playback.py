@@ -350,7 +350,7 @@ class TestPlaybackAPIAudioOutput:
         assert mock_client.audio_output_mode_to_name(1) == "Optical Out"
         assert mock_client.audio_output_mode_to_name(4) == "Bluetooth Out"  # Default for mode 4
         assert mock_client.audio_output_mode_to_name(6) == "USB Out"  # Mode 6 - legacy compat
-        assert mock_client.audio_output_mode_to_name(7) == "HDMI Out"  # Mode 7 - WiiM Amp Ultra
+        assert mock_client.audio_output_mode_to_name(7) == "HDMI Out"  # Static map; the player overrides mode 7
         assert mock_client.audio_output_mode_to_name(8) == "USB Out"  # Mode 8 - confirmed USB (Issue #160)
         assert mock_client.audio_output_mode_to_name(None) is None
 

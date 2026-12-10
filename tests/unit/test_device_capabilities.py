@@ -91,13 +91,15 @@ class TestWiiMSoundOutputs:
         assert get_device_output_modes("WiiM Pro") == ["Line Out", "Optical Out", "Coax Out"]
         assert get_device_output_modes("WiiM_Pro_with_gc4a") == ["Line Out", "Optical Out", "Coax Out"]
 
-    def test_amp_fallback_is_speaker_out(self):
-        assert get_device_output_modes("WiiM Amp") == ["Speaker Out"]
-        assert get_device_output_modes("WiiM_Amp_4layer") == ["Speaker Out"]
+    def test_amp_has_no_static_output_list(self):
+        """A static Speaker Out would send mode 7. Firmware 5.0 speakers are mode 2."""
+        assert get_device_output_modes("WiiM Amp") is None
+        assert get_device_output_modes("WiiM_Amp_4layer") is None
 
     def test_amp_ultra_is_not_the_ultra_streamer_list(self):
-        assert get_device_output_modes("WiiM Amp Ultra") == ["Line Out", "USB Out", "HDMI Out"]
+        assert get_device_output_modes("WiiM Amp Ultra") == ["Speaker Out"]
         assert "Headphone Out" not in get_device_output_modes("WiiM Amp Ultra")
+        assert "HDMI Out" not in get_device_output_modes("WiiM Amp Ultra")
         assert get_device_output_modes("WiiM Ultra") == [
             "Line Out",
             "Optical Out",

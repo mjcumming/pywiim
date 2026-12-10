@@ -521,7 +521,7 @@ Based on real-world device testing (Issue #160) and official WiiM API documentat
 - **Mode 2**: `AUDIO_OUTPUT_AUX_MODE` - Line Out/Auxiliary/RCA output (primary line out)
 - **Mode 3**: `AUDIO_OUTPUT_COAX_MODE` - Coaxial output
 - **Mode 4**: `AUDIO_OUTPUT_BT_MODE` - Bluetooth Out (or Headphone Out on Ultra with source=0)
-- **Mode 7**: `AUDIO_OUTPUT_HDMI_MODE` - HDMI ARC output (WiiM Amp Ultra only)
+- **Mode 7**: speaker output on Amp Ultra, Sound, Sound Lite, and newer Amps (`AUDIO_OUTPUT_SPEAKER_MODE`). The static map still names 7 HDMI Out; no captured row has an HDMI output mode string. A WiiM Amp on firmware 5.0 labels its speakers Speaker Out and the row is mode 2.
 - **Mode 8**: `AUDIO_OUTPUT_USB_MODE` - USB Audio Out (confirmed on WiiM Ultra, Issue #160)
 - **Mode 0**: Undocumented but functional on WiiM devices (legacy mode)
 
@@ -660,13 +660,11 @@ curl -k https://DEVICE_IP/httpapi.asp?command=connectbta2dpsynk:AA:BB:CC:DD:EE:F
     confirmed it is mode 8. Modes 5-7 all revert to mode 4 (headphones) on Ultra.
   - Mode 6 is kept in the read map for backward compatibility.
 
-### WiiM Amp Ultra HDMI Output
+### WiiM Amp and Amp Ultra speaker output
 
-- **HDMI eARC output**: **Mode 7** (confirmed on WiiM Amp Ultra)
-  - Listed in `available_output_modes` as "HDMI Out"
-  - Supported on **WiiM Amp Ultra only** (not WiiM Ultra)
-  - Full support in pywiim: `AUDIO_OUTPUT_MODE_HDMI_OUT = 7`
-  - **Note**: WiiM Ultra has HDMI as input only, not output (confirmed via Issue #160)
+- **WiiM Amp** (`WiiM_AMP`, `Linkplay.5.0.814734`): one `AUDIO_OUTPUT_AUX_MODE` row, `devName` `"Speaker Out"`, hardware 2. The option is Speaker Out and selecting it sends 2.
+- **WiiM Amp Ultra** (`WiiM_Amp_Ultra`, `Linkplay.5.2.820839`): one `AUDIO_OUTPUT_SPEAKER_MODE` row, hardware 7. The fallback when that list is missing is Speaker Out. No captured sound-card row is an HDMI output.
+- WiiM Ultra has HDMI as input only (Issue #160). The static map still names mode 7 HDMI Out for callers that are not looking at a probed row.
 
 ### WiiM Sound / Sound Lite Speaker Out (wiim #270)
 
@@ -683,12 +681,12 @@ The same mode 7 is Speaker Out on a WiiM Amp (`WiiM_Amp_4layer`, firmware `Linkp
 
 ### How `available_output_modes` is chosen
 
-1. A non-empty cached `getSoundCardModeSupportList` (read at connect, refreshed about every 60 seconds). Known `mode` strings only.
-2. Otherwise `get_device_output_modes` for a WiiM model: Pro and Pro Plus are Line, Optical, Coax; Mini is Line and Optical; Ultra adds USB and Headphone; Amp Ultra is Line, USB, HDMI; Amp and Sound / Sound Lite are Speaker Out; Amp Pro is Line and USB.
+1. A non-empty cached `getSoundCardModeSupportList` (read at connect, refreshed about every 60 seconds). Known `mode` strings only. The label is `devName` when that text is a known output name, and the set integer is the one for that `mode` string.
+2. Otherwise `get_device_output_modes` for a WiiM model: Pro and Pro Plus are Line, Optical, Coax; Mini is Line and Optical; Ultra adds USB and Headphone; Amp Ultra and Sound / Sound Lite are Speaker Out; Amp Pro is Line and USB. A plain WiiM Amp has no static list.
 3. With no model yet, Line, Optical, and Coax, so startup still has a list.
-4. With a model and neither rows nor a catalog entry, one option: the current hardware name, except mode 7 and Bluetooth, which stay unresolved.
+4. With a model and neither rows nor a catalog entry, one option: the current hardware mode. Mode 2 is Line Out. Mode 7 on an Amp or Sound is Speaker Out. Bluetooth stays unresolved.
 
-An empty list and `unknown command` use the fallback. Selecting a name still sends `setAudioOutputHardwareMode`.
+An empty list and `unknown command` use the fallback. Selecting a probed name sends that row's integer via `setAudioOutputHardwareMode`.
 
 ### Mode 0 Behavior (Defensive Fix for Legacy Devices)
 

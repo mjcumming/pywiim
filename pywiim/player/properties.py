@@ -9,10 +9,15 @@ from ..api.constants import (
     AUDIO_OUTPUT_MODE_MAP,
     AUDIO_OUTPUT_NAME_DLNA_OUT,
     OUTPUT_CHANNEL_MAP,
-    hardware_name_from_sound_card_modes,
-    output_names_from_sound_card_modes,
+    hardware_name_from_sound_card_rows,
+    sound_card_output_options,
 )
-from ..device_capabilities import filter_plm_inputs, get_device_inputs, get_device_output_modes
+from ..device_capabilities import (
+    filter_plm_inputs,
+    get_device_inputs,
+    get_device_output_modes,
+    wiim_mode_7_is_speaker,
+)
 from ..metadata import is_valid_image_url, is_valid_metadata_value
 from ..normalize import HARDWARE_SOURCE_KEYS as _HARDWARE_SOURCE_KEYS
 from ..normalize import canonical_source_key, source_rename_reverse
@@ -1447,12 +1452,13 @@ class PlayerProperties:
             if self.is_audio_cast_active:
                 return AUDIO_OUTPUT_NAME_DLNA_OUT
 
-            # Mode 7 is Speaker Out when this device's sound-card list says so, and HDMI
-            # on the Amp Ultra fallback catalog (wiim #270). The static map's HDMI
-            # default is not used for mode 7.
+            # A probed row names the current integer, including Speaker Out on an AUX
+            # row (firmware 5.0 Amp, mode 2). Mode 7 is Speaker Out for a speaker row
+            # or an Amp / Sound with no HDMI catalog. The static map's HDMI default
+            # is not used for mode 7.
             rows = self.player._sound_card_output_modes or []
             if rows:
-                named = hardware_name_from_sound_card_modes(mode_int, {row.mode for row in rows})
+                named = hardware_name_from_sound_card_rows(mode_int, rows)
                 if named is not None:
                     return named
 
@@ -1463,6 +1469,8 @@ class PlayerProperties:
                     return "Speaker Out"
                 if "HDMI Out" in catalog_outputs:
                     return "HDMI Out"
+                if wiim_mode_7_is_speaker(model):
+                    return "Speaker Out"
                 _LOGGER.warning(
                     "Unknown audio output mode %s (hardware=%s, source=%s) for device %s (model=%s)",
                     mode_int,
@@ -1547,16 +1555,17 @@ class PlayerProperties:
         separately via specific BT devices from history - "Bluetooth Out" is never
         included as it's not a hardware mode the device provides.
 
-        A non-empty ``getSoundCardModeSupportList`` cache wins. Otherwise a
-        WiiM model catalog applies. With no model yet, the streamer jacks are
-        the list. With a model and no catalog, the current unambiguous output
-        is the only option.
+        A non-empty ``getSoundCardModeSupportList`` cache wins, and each option
+        keeps that row's set integer. Otherwise a WiiM model catalog applies.
+        With no model yet, the streamer jacks are the list. With a model and
+        no catalog, the current hardware output is the only option. A plain
+        WiiM Amp is not given a Speaker Out option that would send mode 7.
         """
         if not self.player.client.capabilities.get("supports_audio_output", False):
             return []
 
         rows = self.player._sound_card_output_modes or []
-        probed = output_names_from_sound_card_modes([row.mode for row in rows])
+        probed = [label for label, _number in sound_card_output_options(rows)]
         if probed:
             return probed
 
@@ -1588,6 +1597,9 @@ class PlayerProperties:
         except (ValueError, TypeError):
             return []
         if mode_int == 7:
+            model = self.player._device_info.model if self.player._device_info else None
+            if wiim_mode_7_is_speaker(model):
+                return ["Speaker Out"]
             return []
         name = AUDIO_OUTPUT_MODE_MAP.get(mode_int)
         if name is None or name == "Bluetooth Out":

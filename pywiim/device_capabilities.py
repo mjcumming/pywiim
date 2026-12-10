@@ -6,7 +6,8 @@ exist on a model. It is not the runtime ``supports_*`` probe dict (ADR 018).
 Inputs: override/correct the unreliable ``plm_support`` bitmask.
 Outputs: ``get_device_output_modes`` is the fallback list used when
 ``getSoundCardModeSupportList`` returns nothing. Amp Ultra is matched
-ahead of Ultra, and Amp Pro ahead of Pro and Amp.
+ahead of Ultra, and Amp Pro ahead of Pro. A plain WiiM Amp has no static
+list: its speakers are mode 2 or mode 7 depending on firmware.
 """
 
 from __future__ import annotations
@@ -186,14 +187,16 @@ def get_device_inputs(model: str | None, vendor: str | None = None) -> DeviceInp
 
 
 # Fallback hardware outputs when the device does not answer getSoundCardModeSupportList.
-# Longer needles first: amp_ultra before ultra, amp_pro before amp and pro.
+# Longer needles first: amp_ultra before ultra, amp_pro before pro.
 _WIIM_OUTPUT_CATALOG: tuple[tuple[str, list[str]], ...] = (
-    ("amp_ultra", ["Line Out", "USB Out", "HDMI Out"]),
+    # Amp Ultra capture (WiiM_Amp_Ultra, Linkplay.5.2.820839) is a speaker row
+    # at hardware 7. HDMI output has no captured mode string. USB appears when
+    # the sound-card list includes a UAC row.
+    ("amp_ultra", ["Speaker Out"]),
     ("ultra", ["Line Out", "Optical Out", "Coax Out", "USB Out", "Headphone Out"]),
     ("amp_pro", ["Line Out", "USB Out"]),
     ("pro_plus", ["Line Out", "Optical Out", "Coax Out"]),
     ("mini", ["Line Out", "Optical Out"]),
-    ("amp", ["Speaker Out"]),
     ("pro", ["Line Out", "Optical Out", "Coax Out"]),
     ("sound", ["Speaker Out"]),
 )
@@ -216,6 +219,21 @@ def get_device_output_modes(model: str | None, vendor: str | None = None) -> lis
     if device is None or device.outputs is None:
         return None
     return list(device.outputs)
+
+
+def wiim_mode_7_is_speaker(model: str | None) -> bool:
+    """True when hardware 7 is this model's speakers and the list did not answer.
+
+    A plain WiiM Amp is not in the catalog: firmware 5.0 reports the speakers
+    as mode 2, and a guessed Speaker Out option would send 7. Mode 7 on an
+    Amp or Sound is the speakers. Amp Pro keeps its line and USB catalog.
+    """
+    if not model:
+        return False
+    key = model.lower().replace(" ", "_").replace("-", "_")
+    if "wiim" not in key or "amp_pro" in key:
+        return False
+    return "amp" in key or "sound" in key
 
 
 def filter_plm_inputs(plm_inputs: list[str], plm_value: int, model: str | None) -> list[str]:
