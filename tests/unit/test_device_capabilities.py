@@ -86,9 +86,22 @@ class TestWiiMSoundOutputs:
         assert result is not None
         assert result.outputs == ["Speaker Out"]
 
-    def test_pro_outputs_not_catalogued(self):
-        """Streamer models keep the properties.py ladder until migrated."""
-        result = get_device_inputs("WiiM Pro")
-        assert result is not None
-        assert result.outputs is None
-        assert get_device_output_modes("WiiM Pro") is None
+    def test_pro_fallback_is_the_three_jacks(self):
+        """Used when getSoundCardModeSupportList returns nothing."""
+        assert get_device_output_modes("WiiM Pro") == ["Line Out", "Optical Out", "Coax Out"]
+        assert get_device_output_modes("WiiM_Pro_with_gc4a") == ["Line Out", "Optical Out", "Coax Out"]
+
+    def test_amp_fallback_is_speaker_out(self):
+        assert get_device_output_modes("WiiM Amp") == ["Speaker Out"]
+        assert get_device_output_modes("WiiM_Amp_4layer") == ["Speaker Out"]
+
+    def test_amp_ultra_is_not_the_ultra_streamer_list(self):
+        assert get_device_output_modes("WiiM Amp Ultra") == ["Line Out", "USB Out", "HDMI Out"]
+        assert "Headphone Out" not in get_device_output_modes("WiiM Amp Ultra")
+        assert get_device_output_modes("WiiM Ultra") == [
+            "Line Out",
+            "Optical Out",
+            "Coax Out",
+            "USB Out",
+            "Headphone Out",
+        ]

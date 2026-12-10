@@ -4,9 +4,9 @@ This module is the layout catalog: which physical **inputs** and **outputs**
 exist on a model. It is not the runtime ``supports_*`` probe dict (ADR 018).
 
 Inputs: override/correct the unreliable ``plm_support`` bitmask.
-Outputs: ``Player.available_output_modes`` uses ``outputs`` when set. Models
-with ``outputs is None`` keep the legacy streamer ladder in properties.py
-until they are migrated (Amp Ultra matching must stay ahead of Ultra).
+Outputs: ``get_device_output_modes`` is the fallback list used when
+``getSoundCardModeSupportList`` returns nothing. Amp Ultra is matched
+ahead of Ultra, and Amp Pro ahead of Pro and Amp.
 """
 
 from __future__ import annotations
@@ -26,9 +26,10 @@ class DeviceInputs:
     While documented by Arylic, it's often incomplete or incorrect even for Arylic devices.
     This database provides authoritative input lists based on actual device hardware.
 
-    ``outputs`` is the hardware output-mode list (friendly names). Bluetooth
-    sinks are not listed here; they are added from pairing history as ``BT: …``.
-    ``None`` means "not catalogued yet" (caller uses the legacy output ladder).
+    ``outputs`` is the hardware output-mode list (friendly names) for models
+    whose matcher is unambiguous. Bluetooth sinks are not listed here.
+    WiiM streamer and amp lists live in ``_WIIM_OUTPUT_CATALOG`` because the
+    input matcher hits Ultra before Amp Ultra.
     """
 
     # Physical audio inputs that can be selected as sources
@@ -184,12 +185,33 @@ def get_device_inputs(model: str | None, vendor: str | None = None) -> DeviceInp
     return DEVICE_CAPABILITIES["linkplay_generic"]
 
 
-def get_device_output_modes(model: str | None, vendor: str | None = None) -> list[str] | None:
-    """Return catalogued hardware output names, or None if not catalogued.
+# Fallback hardware outputs when the device does not answer getSoundCardModeSupportList.
+# Longer needles first: amp_ultra before ultra, amp_pro before amp and pro.
+_WIIM_OUTPUT_CATALOG: tuple[tuple[str, list[str]], ...] = (
+    ("amp_ultra", ["Line Out", "USB Out", "HDMI Out"]),
+    ("ultra", ["Line Out", "Optical Out", "Coax Out", "USB Out", "Headphone Out"]),
+    ("amp_pro", ["Line Out", "USB Out"]),
+    ("pro_plus", ["Line Out", "Optical Out", "Coax Out"]),
+    ("mini", ["Line Out", "Optical Out"]),
+    ("amp", ["Speaker Out"]),
+    ("pro", ["Line Out", "Optical Out", "Coax Out"]),
+    ("sound", ["Speaker Out"]),
+)
 
-    Bluetooth paired sinks are not included. Callers that need a UI list should
-    combine this with ``BT: …`` entries from Bluetooth history.
+
+def get_device_output_modes(model: str | None, vendor: str | None = None) -> list[str] | None:
+    """Return fallback hardware output names, or None if this model has none.
+
+    A non-empty ``getSoundCardModeSupportList`` replaces this list. Bluetooth
+    paired sinks are not included.
     """
+    if model:
+        key = model.lower().replace(" ", "_").replace("-", "_")
+        if "wiim" in key:
+            for needle, outputs in _WIIM_OUTPUT_CATALOG:
+                if needle in key:
+                    return list(outputs)
+
     device = get_device_inputs(model, vendor)
     if device is None or device.outputs is None:
         return None

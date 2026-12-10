@@ -5,7 +5,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from ..api.constants import AUDIO_OUTPUT_NAME_DLNA_OUT, OUTPUT_CHANNEL_MAP
+from ..api.constants import (
+    AUDIO_OUTPUT_MODE_MAP,
+    AUDIO_OUTPUT_NAME_DLNA_OUT,
+    OUTPUT_CHANNEL_MAP,
+    hardware_name_from_sound_card_modes,
+    output_names_from_sound_card_modes,
+)
 from ..device_capabilities import filter_plm_inputs, get_device_inputs, get_device_output_modes
 from ..metadata import is_valid_image_url, is_valid_metadata_value
 from ..normalize import HARDWARE_SOURCE_KEYS as _HARDWARE_SOURCE_KEYS
@@ -1441,13 +1447,31 @@ class PlayerProperties:
             if self.is_audio_cast_active:
                 return AUDIO_OUTPUT_NAME_DLNA_OUT
 
-            # Mode 7 is overloaded (wiim #270): Amp Ultra HDMI Out vs Sound/Sound Lite
-            # Speaker Out (AUDIO_OUTPUT_SPEAKER_MODE). Catalog outputs decide.
+            # Mode 7 is Speaker Out when this device's sound-card list says so, and HDMI
+            # on the Amp Ultra fallback catalog (wiim #270). The static map's HDMI
+            # default is not used for mode 7.
+            rows = self.player._sound_card_output_modes or []
+            if rows:
+                named = hardware_name_from_sound_card_modes(mode_int, {row.mode for row in rows})
+                if named is not None:
+                    return named
+
+            model = self.player._device_info.model if self.player._device_info else None
+            catalog_outputs = get_device_output_modes(model) or []
             if mode_int == 7:
-                model = self.player._device_info.model if self.player._device_info else None
-                catalog_outputs = get_device_output_modes(model)
-                if catalog_outputs and "Speaker Out" in catalog_outputs:
+                if "Speaker Out" in catalog_outputs and "HDMI Out" not in catalog_outputs:
                     return "Speaker Out"
+                if "HDMI Out" in catalog_outputs:
+                    return "HDMI Out"
+                _LOGGER.warning(
+                    "Unknown audio output mode %s (hardware=%s, source=%s) for device %s (model=%s)",
+                    mode_int,
+                    hardware_mode,
+                    source,
+                    self.player.host,
+                    model or "unknown",
+                )
+                return None
 
             # Special handling for mode 4 on WiiM Ultra (headphone output is ONLY on Ultra)
             if mode_int == 4:
@@ -1470,8 +1494,8 @@ class PlayerProperties:
                     # If source != 0, fall through to default "Bluetooth Out"
                 # If not Ultra, mode 4 is just Bluetooth Out (fall through to mapping)
 
-            # Map hardware mode to friendly name
-            mode_name = self.player.client.audio_output_mode_to_name(mode_int)
+            # Map hardware mode to friendly name. Mode 7 already returned above.
+            mode_name = AUDIO_OUTPUT_MODE_MAP.get(mode_int) if mode_int != 7 else None
             if mode_name is not None:
                 return mode_name
 
@@ -1523,16 +1547,20 @@ class PlayerProperties:
         separately via specific BT devices from history - "Bluetooth Out" is never
         included as it's not a hardware mode the device provides.
 
-        Catalogued models (``device_capabilities.outputs``) win when present.
-        Remaining models use the streamer-shaped ladder below.
+        A non-empty ``getSoundCardModeSupportList`` cache wins. Otherwise a
+        WiiM model catalog applies. With no model yet, the streamer jacks are
+        the list. With a model and no catalog, the current unambiguous output
+        is the only option.
         """
         if not self.player.client.capabilities.get("supports_audio_output", False):
             return []
 
-        model = None
-        if self.player._device_info:
-            model = self.player._device_info.model
+        rows = self.player._sound_card_output_modes or []
+        probed = output_names_from_sound_card_modes([row.mode for row in rows])
+        if probed:
+            return probed
 
+        model = self.player._device_info.model if self.player._device_info else None
         if not model:
             return ["Line Out", "Optical Out", "Coax Out"]
 
@@ -1540,32 +1568,31 @@ class PlayerProperties:
         if catalog_outputs:
             return catalog_outputs
 
-        model_lower = model.lower()
+        return self._current_hardware_output_option()
 
-        # Check for specific models (order matters - check more specific first)
-        # IMPORTANT: Check "amp ultra"/"amp pro" BEFORE "amp" to avoid false matches
-        if "amp ultra" in model_lower or ("ultra" in model_lower and "amp" in model_lower):
-            # WiiM Amp Ultra: Has USB Out, HDMI Out (ARC), but no Headphone Out
-            return ["Line Out", "USB Out", "HDMI Out"]
-        elif "ultra" in model_lower:
-            # WiiM Ultra (non-Amp): Has USB Out, Headphone Out, multiple digital outputs
-            # Note: HDMI on WiiM Ultra is INPUT only (not output) - confirmed via Issue #160
-            return ["Line Out", "Optical Out", "Coax Out", "USB Out", "Headphone Out"]
-        elif "amp pro" in model_lower or ("pro" in model_lower and "amp" in model_lower):
-            # WiiM Amp Pro: Has USB Out
-            return ["Line Out", "USB Out"]
-        elif "wiim amp" in model_lower or ("amp" in model_lower and "wiim" in model_lower):
-            # WiiM Amp (standard): Has USB Out
-            return ["Line Out", "USB Out"]
-        elif "wiim mini" in model_lower or ("mini" in model_lower and "wiim" in model_lower):
-            return ["Line Out", "Optical Out"]
-        elif "wiim pro" in model_lower or ("pro" in model_lower and "wiim" in model_lower):
-            return ["Line Out", "Optical Out", "Coax Out"]
-        elif "wiim" in model_lower:
-            # Generic WiiM device (fallback)
-            return ["Line Out", "Optical Out", "Coax Out"]
-        else:
-            return ["Line Out", "Optical Out", "Coax Out"]
+    def _current_hardware_output_option(self) -> list[str]:
+        """One-item list for a device that did not report its output modes.
+
+        Mode 7 is left unresolved. Bluetooth stays off this list.
+        """
+        status = self.player._audio_output_status
+        if not status:
+            return []
+        if status.get("source") in (1, "1"):
+            return []
+        hardware_mode = status.get("hardware")
+        if hardware_mode is None:
+            return []
+        try:
+            mode_int = int(hardware_mode)
+        except (ValueError, TypeError):
+            return []
+        if mode_int == 7:
+            return []
+        name = AUDIO_OUTPUT_MODE_MAP.get(mode_int)
+        if name is None or name == "Bluetooth Out":
+            return []
+        return [name]
 
     @property
     def is_bluetooth_output_active(self) -> bool:

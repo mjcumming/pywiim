@@ -613,6 +613,19 @@ AUDIO_OUTPUT_MODE_HDMI_OUT = 7  # HDMI ARC output (WiiM Amp Ultra)
 AUDIO_OUTPUT_MODE_SPEAKER_OUT = 7  # Speaker Out (WiiM Sound / Sound Lite); same int as HDMI
 AUDIO_OUTPUT_MODE_USB_OUT = 8  # USB Out (confirmed on WiiM Ultra, Issue #160)
 
+# getSoundCardModeSupportList ``mode`` string → (friendly name, setAudioOutputHardwareMode integer).
+# Mode 7 is Speaker Out only when the row says SPEAKER. HDMI has no captured mode string.
+# Index in that list is a row number, not this integer.
+_SOUND_CARD_MODE_ROWS: tuple[tuple[str, str, int], ...] = (
+    ("AUDIO_OUTPUT_SPDIF_MODE", "Optical Out", AUDIO_OUTPUT_MODE_SPDIF_OUT),
+    ("AUDIO_OUTPUT_AUX_MODE", "Line Out", AUDIO_OUTPUT_MODE_AUX_OUT),
+    ("AUDIO_OUTPUT_COAX_MODE", "Coax Out", AUDIO_OUTPUT_MODE_COAX_OUT),
+    ("AUDIO_OUTPUT_PHONE_JACK_MODE", "Headphone Out", AUDIO_OUTPUT_MODE_BLUETOOTH_OUT),
+    ("AUDIO_OUTPUT_SPEAKER_MODE", "Speaker Out", AUDIO_OUTPUT_MODE_SPEAKER_OUT),
+    ("AUDIO_OUTPUT_UAC_CARD_MODE", "USB Out", AUDIO_OUTPUT_MODE_USB_OUT),
+)
+SOUND_CARD_MODE_TO_NAME: dict[str, str] = {mode: name for mode, name, _number in _SOUND_CARD_MODE_ROWS}
+
 # Legacy aliases for backward compatibility
 AUDIO_OUTPUT_MODE_OPTICAL_OUT = AUDIO_OUTPUT_MODE_SPDIF_OUT
 AUDIO_OUTPUT_MODE_LINE_OUT_2 = AUDIO_OUTPUT_MODE_AUX_OUT
@@ -659,6 +672,36 @@ AUDIO_OUTPUT_MODE_NAME_TO_INT: dict[str, int] = {
     "speaker out": AUDIO_OUTPUT_MODE_SPEAKER_OUT,  # Mode 7 (WiiM Sound / Sound Lite)
     "speaker": AUDIO_OUTPUT_MODE_SPEAKER_OUT,
 }
+
+
+def output_names_from_sound_card_modes(modes: list[str]) -> list[str]:
+    """Friendly hardware names for sound-card ``mode`` strings, in device order."""
+    names: list[str] = []
+    for mode in modes:
+        name = SOUND_CARD_MODE_TO_NAME.get(mode)
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def hardware_name_from_sound_card_modes(mode_int: int, modes: set[str]) -> str | None:
+    """Name the current hardware integer from the modes this device reported.
+
+    Mode 4 and mode 7 are overloaded, so they match only the row that is present.
+    """
+    if mode_int == AUDIO_OUTPUT_MODE_SPEAKER_OUT and "AUDIO_OUTPUT_SPEAKER_MODE" in modes:
+        return "Speaker Out"
+    if mode_int == AUDIO_OUTPUT_MODE_BLUETOOTH_OUT and "AUDIO_OUTPUT_PHONE_JACK_MODE" in modes:
+        return "Headphone Out"
+    for mode, name, number in _SOUND_CARD_MODE_ROWS:
+        if number == mode_int and number not in (
+            AUDIO_OUTPUT_MODE_BLUETOOTH_OUT,
+            AUDIO_OUTPUT_MODE_SPEAKER_OUT,
+        ):
+            if mode in modes:
+                return name
+    return None
+
 
 # Alarm trigger types (WiiM devices only)
 ALARM_TRIGGER_CANCEL = 0

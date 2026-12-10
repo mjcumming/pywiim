@@ -1102,6 +1102,28 @@ class StateManager:
                 # Clear cached state on exception to avoid showing stale information
                 self.player._audio_output_status = None
 
+        # Output catalog. A plugged-in USB DAC changes this list, so it refreshes
+        # on the configuration tier rather than on every playback poll.
+        should_fetch_sound_card_modes = audio_output_supported and (
+            full
+            or self.player._sound_card_output_modes is None
+            or (
+                self._polling_strategy
+                and self._polling_strategy.should_fetch_configuration(
+                    self.player._last_sound_card_output_check, now=now
+                )
+            )
+        )
+        if should_fetch_sound_card_modes and hasattr(self.player.client, "get_sound_card_mode_support_list"):
+            try:
+                rows = await self.player.client.get_sound_card_mode_support_list()
+                self.player._sound_card_output_modes = rows if isinstance(rows, list) else []
+            except Exception as err:
+                _LOGGER.debug("Failed to fetch sound card output modes for %s: %s", self.player.host, err)
+                self.player._sound_card_output_modes = []
+            finally:
+                self.player._last_sound_card_output_check = now
+
         # Saved lists change infrequently and are independent of track changes.
         # A new input invalidates the graphic list and needs an immediate read.
         eq_supported = self.player.client.capabilities.get("supports_eq", False)

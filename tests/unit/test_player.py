@@ -4207,8 +4207,9 @@ class TestPlayerMediaMetadata:
 
         modes = player.available_output_modes
 
-        # WiiM Amp has Line Out and USB Out (for external USB DAC)
-        assert modes == ["Line Out", "USB Out"]
+        # WiiM Amp's own speakers are Speaker Out (wiim #270). A sound-card
+        # list from the device replaces this when the firmware sends one.
+        assert modes == ["Speaker Out"]
 
     @pytest.mark.asyncio
     async def test_available_output_modes_wiim_ultra(self, mock_client):
@@ -4246,9 +4247,8 @@ class TestPlayerMediaMetadata:
 
         modes = player.available_output_modes
 
-        # Should return standard modes for unknown device
-        assert "Line Out" in modes
-        assert "Optical Out" in modes
+        # An unrecognized model does not inherit the streamer jack list.
+        assert modes == []
 
     @pytest.mark.asyncio
     async def test_join_group_master_not_in_group(self, mock_client, mock_player_status):

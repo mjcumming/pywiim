@@ -80,8 +80,9 @@ async def get_player_status_model() -> PlayerStatus:
 These helpers expose WiiM-specific endpoints discovered from app traffic and
 documented in [WiiM Discovered Read-Only APIs](../design/WIIM_DISCOVERED_APIS.md).
 On WiiM, `get_mode_rename()` and `get_audio_input_enable()` overlay the source
-catalog (custom labels and hidden inputs). `get_sound_card_mode_support_list()`
-is diagnostic only — it does not populate `available_output_modes`.
+catalog (custom labels and hidden inputs). A non-empty
+`get_sound_card_mode_support_list()` is `available_output_modes`; an empty list
+leaves the model catalog in place.
 
 Unsupported endpoints return `None` or an empty list.
 
@@ -1042,8 +1043,9 @@ await player.client.rename_peq(name, new_name)
 
 # Audio output control
 # Mode integers are model-specific. Common: 1=Optical, 2=Line Out, 3=COAX, 4=BT/Headphone, 8=USB.
-# Mode 7 is HDMI Out on Amp Ultra and Speaker Out on Sound / Sound Lite (Bluetooth Out is source=1 on the same hardware).
-# Prefer names from player.available_output_modes (catalog when the model sets outputs).
+# Mode 7 is HDMI Out on Amp Ultra and Speaker Out when the device reports a speaker row
+# (Sound, Sound Lite, Amp, Audio Pro A10). Bluetooth Out is source=1 on the same hardware.
+# Prefer names from player.available_output_modes (device list, then the model catalog).
 await player.set_audio_output_mode(mode: str | int)  # "Line Out", "Speaker Out", "Optical Out", "USB Out", etc.
 
 # LED control (primary: setLED / setLEDBrightness)
