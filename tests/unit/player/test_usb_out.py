@@ -49,11 +49,12 @@ class TestUSBOutput:
         assert "Optical Out" in outputs
         assert "Coax Out" in outputs
 
-    def test_available_output_modes_is_speaker_out_for_amp(self, mock_player):
-        """WiiM Amp fallback is the built-in speakers, not Line and USB."""
+    def test_available_output_modes_follows_hardware_for_amp(self, mock_player):
+        """A WiiM Amp with no list offers the current jack, not a guessed speaker mode."""
         mock_player._device_info = DeviceInfo(model="WiiM Amp", project="WiiM Amp")
+        mock_player._audio_output_status = {"hardware": "2", "source": "0"}
         outputs = mock_player.available_output_modes
-        assert outputs == ["Speaker Out"]
+        assert outputs == ["Line Out"]
 
     def test_available_output_modes_includes_usb_out_for_amp_pro(self, mock_player):
         """Test that available_output_modes includes USB Out for WiiM Amp Pro."""
@@ -62,14 +63,11 @@ class TestUSBOutput:
         assert "USB Out" in outputs
         assert "Line Out" in outputs
 
-    def test_available_output_modes_includes_usb_out_for_amp_ultra(self, mock_player):
-        """Test that available_output_modes includes USB Out for WiiM Amp Ultra."""
+    def test_available_output_modes_is_speaker_out_for_amp_ultra(self, mock_player):
+        """Amp Ultra fallback is the speakers. USB appears when a UAC row is present."""
         mock_player._device_info = DeviceInfo(model="WiiM Amp Ultra", project="WiiM Amp Ultra")
         outputs = mock_player.available_output_modes
-        assert "USB Out" in outputs
-        assert "Line Out" in outputs
-        assert "HDMI Out" in outputs
-        # Amp Ultra doesn't have Headphone Out (that's only on WiiM Ultra)
+        assert outputs == ["Speaker Out"]
         assert "Headphone Out" not in outputs
 
     @pytest.mark.asyncio

@@ -4219,9 +4219,10 @@ class TestPlayerMediaMetadata:
 
         modes = player.available_output_modes
 
-        # WiiM Amp's own speakers are Speaker Out (wiim #270). A sound-card
-        # list from the device replaces this when the firmware sends one.
-        assert modes == ["Speaker Out"]
+        # A plain WiiM Amp has no static list. Firmware 5.0 speakers are mode 2,
+        # so a guessed Speaker Out option would send 7. With no status yet, the
+        # only honest list is empty until the sound-card probe or the status read.
+        assert modes == []
 
     @pytest.mark.asyncio
     async def test_available_output_modes_wiim_ultra(self, mock_client):

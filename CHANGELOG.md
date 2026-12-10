@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.15] - 2026-12-10
+
+### Fixed
+
+- **Speaker Out on a WiiM Amp** — a firmware 5.0 Amp (`WiiM_AMP`, `Linkplay.5.0.814734`) reports `AUDIO_OUTPUT_AUX_MODE` with `devName` `"Speaker Out"` and hardware 2. The option stays Speaker Out and selecting it sends 2. A speaker-mode row (Amp Ultra, Sound Lite, `WiiM_Amp_4layer`) still sends 7. When the list is missing, a plain Amp offers only the current hardware mode, so mode 2 is not offered as a Speaker Out choice that would send 7. Amp Ultra's fallback is Speaker Out. `devName` is the label when it is a known output name; a USB DAC product string stays USB Out.
+
 ## [3.0.14] - 2026-12-10
 
 ### Fixed

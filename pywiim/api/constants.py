@@ -6,6 +6,8 @@ used for communicating with WiiM and LinkPlay devices.
 
 from __future__ import annotations
 
+from typing import Any
+
 # SSL Certificate for WiiM devices (self-signed CA certificate)
 WIIM_CA_CERT = """-----BEGIN CERTIFICATE-----
 MIIDmDCCAoACAQEwDQYJKoZIhvcNAQELBQAwgZExCzAJBgNVBAYTAkNOMREwDwYD
@@ -674,32 +676,63 @@ AUDIO_OUTPUT_MODE_NAME_TO_INT: dict[str, int] = {
 }
 
 
-def output_names_from_sound_card_modes(modes: list[str]) -> list[str]:
-    """Friendly hardware names for sound-card ``mode`` strings, in device order."""
-    names: list[str] = []
-    for mode in modes:
-        name = SOUND_CARD_MODE_TO_NAME.get(mode)
-        if name and name not in names:
-            names.append(name)
-    return names
+# devName is the option label only when it is one of these. A USB DAC's product
+# string is not a stable name, so that row stays "USB Out".
+_OUTPUT_LABEL_BY_FOLD: dict[str, str] = {
+    "line out": "Line Out",
+    "optical out": "Optical Out",
+    "coax out": "Coax Out",
+    "headphone out": "Headphone Out",
+    "speaker out": "Speaker Out",
+    "usb out": "USB Out",
+    "hdmi out": "HDMI Out",
+}
 
 
-def hardware_name_from_sound_card_modes(mode_int: int, modes: set[str]) -> str | None:
-    """Name the current hardware integer from the modes this device reported.
+def sound_card_output_options(rows: list[Any]) -> list[tuple[str, int]]:
+    """``(label, set integer)`` for known sound-card rows, in device order.
 
-    Mode 4 and mode 7 are overloaded, so they match only the row that is present.
+    The integer comes from the ``mode`` string. ``devName`` supplies the label
+    when it is a known name, so a WiiM Amp (``WiiM_AMP``, firmware 5.0) shows
+    Speaker Out and ``setAudioOutputHardwareMode`` sends 2. A speaker-mode row
+    shows Speaker Out and sends 7.
     """
-    if mode_int == AUDIO_OUTPUT_MODE_SPEAKER_OUT and "AUDIO_OUTPUT_SPEAKER_MODE" in modes:
-        return "Speaker Out"
-    if mode_int == AUDIO_OUTPUT_MODE_BLUETOOTH_OUT and "AUDIO_OUTPUT_PHONE_JACK_MODE" in modes:
-        return "Headphone Out"
-    for mode, name, number in _SOUND_CARD_MODE_ROWS:
-        if number == mode_int and number not in (
-            AUDIO_OUTPUT_MODE_BLUETOOTH_OUT,
-            AUDIO_OUTPUT_MODE_SPEAKER_OUT,
-        ):
-            if mode in modes:
-                return name
+    mode_to_number = {mode: number for mode, _name, number in _SOUND_CARD_MODE_ROWS}
+    options: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for row in rows:
+        mode = getattr(row, "mode", None)
+        card = getattr(row, "sound_card", None)
+        dev_name = getattr(card, "dev_name", None) if card is not None else None
+        number = mode_to_number.get(mode) if isinstance(mode, str) else None
+        if number is None or not isinstance(mode, str):
+            continue
+        label = SOUND_CARD_MODE_TO_NAME[mode]
+        if isinstance(dev_name, str):
+            known = _OUTPUT_LABEL_BY_FOLD.get(dev_name.strip().casefold())
+            if known:
+                label = known
+        if label in seen:
+            continue
+        seen.add(label)
+        options.append((label, number))
+    return options
+
+
+def output_mode_int_for_probed_name(name: str, rows: list[Any]) -> int | None:
+    """Set integer for a probed option label, or None when the list has no such row."""
+    key = name.strip().casefold()
+    for label, number in sound_card_output_options(rows):
+        if label.casefold() == key:
+            return number
+    return None
+
+
+def hardware_name_from_sound_card_rows(mode_int: int, rows: list[Any]) -> str | None:
+    """Label for the current hardware integer from the rows this device reported."""
+    for label, number in sound_card_output_options(rows):
+        if number == mode_int:
+            return label
     return None
 
 

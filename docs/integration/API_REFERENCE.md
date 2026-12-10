@@ -1043,8 +1043,9 @@ await player.client.rename_peq(name, new_name)
 
 # Audio output control
 # Mode integers are model-specific. Common: 1=Optical, 2=Line Out, 3=COAX, 4=BT/Headphone, 8=USB.
-# Mode 7 is HDMI Out on Amp Ultra and Speaker Out when the device reports a speaker row
-# (Sound, Sound Lite, Amp, Audio Pro A10). Bluetooth Out is source=1 on the same hardware.
+# Mode 7 is Speaker Out on Amp Ultra, Sound, Sound Lite, and newer Amps.
+# A firmware-5.0 Amp labels its speakers Speaker Out and the row sets mode 2.
+# Bluetooth Out is source=1 on the same hardware.
 # Prefer names from player.available_output_modes (device list, then the model catalog).
 await player.set_audio_output_mode(mode: str | int)  # "Line Out", "Speaker Out", "Optical Out", "USB Out", etc.
 
@@ -1762,7 +1763,7 @@ async def main():
 
 ## Output Selection (Hardware + Bluetooth)
 
-WiiM devices support multiple audio output modes. Hardware names come from the device catalog when the model sets `outputs` (Sound / Sound Lite: **Speaker Out**); otherwise the streamer jack list. Paired Bluetooth devices are listed as `BT: …`, not a generic `"Bluetooth Out"`.
+WiiM devices support multiple audio output modes. Hardware names come from the speaker's sound-card list. When that list is missing, Sound / Sound Lite and Amp Ultra fall back to **Speaker Out**, and a streamer falls back to its jacks. A plain WiiM Amp has no static list: the current hardware mode is the only option until the speaker answers. Paired Bluetooth devices are listed as `BT: …`, not a generic `"Bluetooth Out"`.
 
 ### Available Outputs
 
@@ -1778,8 +1779,8 @@ outputs = player.available_outputs
 # Just get hardware modes
 hardware_modes = player.available_output_modes
 # Streamer example: ["Line Out", "Optical Out", "Coax Out"]
-# Sound / Sound Lite: ["Speaker Out"]
-# Amp Ultra includes "HDMI Out"; Sound Lite maps hardware 7 to "Speaker Out"
+# Sound / Sound Lite and Amp Ultra: ["Speaker Out"]
+# A firmware-5.0 Amp with a sound-card row: ["Speaker Out"], and selecting it sends mode 2
 
 # Just get paired Bluetooth output devices
 bt_devices = player.bluetooth_output_devices

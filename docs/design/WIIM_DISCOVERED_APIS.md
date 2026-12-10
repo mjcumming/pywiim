@@ -179,9 +179,9 @@ metadata only.
 
 A non-empty list is `Player.available_output_modes` ([ADR 014](adr/014-audio-output-hardware-probe-strategy.md)).
 pywiim reads it at connect and again on the configuration tier (~60 s). Known
-`mode` strings map to the existing friendly names. Unknown strings are omitted.
-`devName` is a label (a USB DAC's product string, or `"COAX Out"`) and is not
-the option name.
+`mode` strings map to the set integer. Unknown strings are omitted.
+`devName` is the option label when it is a known name (`"Speaker Out"`,
+`"COAX Out"`). A USB DAC product string stays USB Out.
 
 The list does **not** include Bluetooth Out or DLNA Out and does **not** change
 when the app is on Bluetooth Out. Current output still comes from
@@ -193,6 +193,8 @@ Captured bodies:
 | --- | --- | --- |
 | WiiM Pro (`WiiM_Pro_with_gc4a`) | `Linkplay.4.8.833748` | SPDIF Optical, AUX Line, COAX. An older `Linkplay.4.8.814756` returned `[]` while the jacks existed, so an empty list falls through to the model catalog. |
 | WiiM Ultra | (ozbenh, pywiim #20) | AUX Line, SPDIF Optical, COAX, PHONE_JACK Headphone, UAC (Topping D70). `index` 1 is AUX while hardware mode 2 is Line; `index` 5 is UAC while hardware mode 8 is USB. |
+| WiiM Amp (`WiiM_AMP`) | `Linkplay.5.0.814734` | One `AUDIO_OUTPUT_AUX_MODE` row, `devName` `"Speaker Out"`. Hardware mode is 2. Selecting Speaker Out sends 2. |
+| WiiM Amp Ultra (`WiiM_Amp_Ultra`) | `Linkplay.5.2.820839` | One `AUDIO_OUTPUT_SPEAKER_MODE` row, `devName` `"Speaker Out"`. Hardware mode is 7. No line, USB, or HDMI row in that capture. |
 | WiiM Sound Lite, WiiM Amp (`WiiM_Amp_4layer`), Audio Pro A10 MkII W | `Linkplay.5.2.x` (wiim #270) | One `AUDIO_OUTPUT_SPEAKER_MODE` row, `devName` `"Speaker Out"`. Hardware mode is 7. |
 | Arylic H50, UP2STREAM Amp V4 | `Linkplay.4.6.529755`, `4.6.415145` | `unknown command`. |
 
