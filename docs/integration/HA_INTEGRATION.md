@@ -1956,7 +1956,7 @@ outputs = player.available_outputs  # Returns list[str]
 
 ```python
 # Get just hardware output modes
-hardware_modes = player.available_output_modes  # ["Line Out", "Optical Out", ...]
+hardware_modes = player.available_output_modes  # device list, then the model catalog
 
 # Get just paired Bluetooth output devices
 bt_devices = player.bluetooth_output_devices  # [{"name": "...", "mac": "...", "connected": bool}, ...]

@@ -91,6 +91,10 @@ class PlayerBase:
         # Cached audio output status (updated via refresh())
         self._audio_output_status: dict[str, Any] | None = None
         self._last_audio_output_check: float = 0  # Track when audio output status was last fetched
+        # getSoundCardModeSupportList rows. None until the first read. Empty means
+        # the device did not list modes, so the model catalog is the fallback.
+        self._sound_card_output_modes: list[Any] | None = None
+        self._last_sound_card_output_check: float = 0
 
         # Cached EQ presets (updated via refresh())
         self._eq_presets: list[str] | None = None

@@ -49,14 +49,11 @@ class TestUSBOutput:
         assert "Optical Out" in outputs
         assert "Coax Out" in outputs
 
-    def test_available_output_modes_includes_usb_out_for_amp(self, mock_player):
-        """Test that available_output_modes includes USB Out for WiiM Amp."""
+    def test_available_output_modes_is_speaker_out_for_amp(self, mock_player):
+        """WiiM Amp fallback is the built-in speakers, not Line and USB."""
         mock_player._device_info = DeviceInfo(model="WiiM Amp", project="WiiM Amp")
         outputs = mock_player.available_output_modes
-        assert "USB Out" in outputs
-        assert "Line Out" in outputs
-        # Amp doesn't have digital outputs
-        assert "Optical Out" not in outputs
+        assert outputs == ["Speaker Out"]
 
     def test_available_output_modes_includes_usb_out_for_amp_pro(self, mock_player):
         """Test that available_output_modes includes USB Out for WiiM Amp Pro."""

@@ -506,7 +506,7 @@ The audio output control API is **WiiM-specific** and not universally supported 
 |--------|------------|----------|-------|
 | **WiiM** | ✅ | ✅ | Prefer **`getNewAudioOutputHardwareMode`**; **`getAudioOutputStatus`** is legacy and often **`unknown command`** on Pro (and some Ultra) firmware. |
 | **Arylic** | ⚠️ | ❌ | Read-only or not supported |
-| **Audio Pro** | ❓ | ❓ | Unknown (needs testing) |
+| **Audio Pro** | ✅ on A10 MkII W | not retested | `AudioPro_A10MkII_W` (`Linkplay.5.2.818333`) reports hardware 7 and one speaker row ([wiim#270](https://github.com/mjcumming/wiim/issues/270)). |
 
 **Tested Devices:**
 - ✅ **WiiM Pro** (firmware 4.8.731953): Full support (read via **`getNewAudioOutputHardwareMode`**)
@@ -677,9 +677,18 @@ Mode **7** is also **Speaker Out** on WiiM Sound and Sound Lite (`AUDIO_OUTPUT_S
 | Speaker Out | `{"hardware":"7","source":"0","audiocast":"0"}` |
 | Bluetooth Out | `{"hardware":"7","source":"1","audiocast":"0"}` |
 
-Bluetooth Out is the `source` field, not a second hardware mode (same pattern as Ultra headphones vs BT on mode 4). `getSoundCardModeSupportList` returns a single `AUDIO_OUTPUT_SPEAKER_MODE` / `"Speaker Out"` row and **does not change** when Bluetooth Out is selected — do not use it as the full output dropdown.
+Bluetooth Out is the `source` field, not a second hardware mode (same pattern as Ultra headphones vs BT on mode 4). `getSoundCardModeSupportList` returns a single `AUDIO_OUTPUT_SPEAKER_MODE` row and **does not change** when Bluetooth Out is selected. That row is the option list for that device. The static map still defaults mode 7 to `"HDMI Out"` for other callers; `Player.audio_output_mode` does not use that default.
 
-The static map still defaults mode 7 to `"HDMI Out"`. `Player.audio_output_mode` returns `"Speaker Out"` when the hardware catalog lists it.
+The same mode 7 is Speaker Out on a WiiM Amp (`WiiM_Amp_4layer`, firmware `Linkplay.5.2.834734`) and an Audio Pro A10 MkII W (`AudioPro_A10MkII_W`, firmware `Linkplay.5.2.818333`). Both return one speaker row from the sound-card list ([wiim#270](https://github.com/mjcumming/wiim/issues/270)).
+
+### How `available_output_modes` is chosen
+
+1. A non-empty cached `getSoundCardModeSupportList` (read at connect, refreshed about every 60 seconds). Known `mode` strings only.
+2. Otherwise `get_device_output_modes` for a WiiM model: Pro and Pro Plus are Line, Optical, Coax; Mini is Line and Optical; Ultra adds USB and Headphone; Amp Ultra is Line, USB, HDMI; Amp and Sound / Sound Lite are Speaker Out; Amp Pro is Line and USB.
+3. With no model yet, Line, Optical, and Coax, so startup still has a list.
+4. With a model and neither rows nor a catalog entry, one option: the current hardware name, except mode 7 and Bluetooth, which stay unresolved.
+
+An empty list and `unknown command` use the fallback. Selecting a name still sends `setAudioOutputHardwareMode`.
 
 ### Mode 0 Behavior (Defensive Fix for Legacy Devices)
 

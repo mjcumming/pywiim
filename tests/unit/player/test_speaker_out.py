@@ -10,8 +10,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pywiim.models import DeviceInfo
+from pywiim.models import DeviceInfo, SoundCardModeSupport
 from pywiim.player import Player
+
+
+def _row(mode: str) -> SoundCardModeSupport:
+    return SoundCardModeSupport.model_validate({"index": 1, "mode": mode})
 
 
 def _sound_lite(mock_client) -> Player:
@@ -81,3 +85,70 @@ class TestSoundLiteOutputModes:
 
         player.disconnect_bluetooth_device.assert_awaited_once()
         mock_client.set_audio_output_hardware_mode.assert_awaited_once_with(7)
+
+
+class TestSoundCardOutputProbe:
+    """getSoundCardModeSupportList replaces the model catalog when it has rows."""
+
+    def test_pro_rows_are_the_option_list(self, mock_client):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="WiiM_Pro_with_gc4a")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._sound_card_output_modes = [
+            _row("AUDIO_OUTPUT_SPDIF_MODE"),
+            _row("AUDIO_OUTPUT_AUX_MODE"),
+            _row("AUDIO_OUTPUT_COAX_MODE"),
+        ]
+
+        assert player.available_output_modes == ["Optical Out", "Line Out", "Coax Out"]
+
+    def test_speaker_row_on_a_pro_model_is_speaker_out(self, mock_client):
+        """The device list wins over the Pro jack catalog."""
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="WiiM Pro")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._sound_card_output_modes = [_row("AUDIO_OUTPUT_SPEAKER_MODE")]
+        player._audio_output_status = {"hardware": "7", "source": "0"}
+
+        assert player.available_output_modes == ["Speaker Out"]
+        assert player.audio_output_mode == "Speaker Out"
+
+    def test_amp_without_a_probe_is_speaker_out(self, mock_client):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="WiiM_Amp_4layer")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._audio_output_status = {"hardware": "7", "source": "0"}
+
+        assert player.available_output_modes == ["Speaker Out"]
+        assert player.audio_output_mode == "Speaker Out"
+
+    def test_amp_ultra_without_a_probe_stays_hdmi(self, mock_client):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="WiiM Amp Ultra")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._audio_output_status = {"hardware": "7", "source": "0"}
+
+        assert player.audio_output_mode == "HDMI Out"
+        assert "HDMI Out" in player.available_output_modes
+        assert "Speaker Out" not in player.available_output_modes
+
+    def test_h50_lists_only_the_current_jack(self, mock_client):
+        """The H50 answers the status read and not the mode list."""
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="ARYLIC_H50")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._sound_card_output_modes = []
+        player._audio_output_status = {"hardware": "2", "source": "0"}
+
+        assert player.available_output_modes == ["Line Out"]
+        assert player.audio_output_mode == "Line Out"
+
+    def test_unresolved_mode_7_without_a_catalog(self, mock_client):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="test", model="Some Speaker")
+        mock_client._capabilities["supports_audio_output"] = True
+        player._sound_card_output_modes = []
+        player._audio_output_status = {"hardware": "7", "source": "0"}
+
+        assert player.available_output_modes == []
+        assert player.audio_output_mode is None

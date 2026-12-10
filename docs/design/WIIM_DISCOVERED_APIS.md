@@ -177,17 +177,29 @@ Field note: `index` does not appear to match the older output mode integer used
 for reads or writes. Treat `mode` as identity and `index` as display/debug
 metadata only.
 
-WiiM Sound Lite (`WiiM_Sound_Lite_V2`, wiim #270) returns a single speaker
-row (`AUDIO_OUTPUT_SPEAKER_MODE`, `devName: "Speaker Out"`). That list does
-**not** include Bluetooth Out and does **not** change when the app is on
-Bluetooth Out. Current output still comes from `getNewAudioOutputHardwareMode`
-(`hardware` + `source`). This endpoint can later gap-fill Speaker Out for
-unknown speaker models; it is not a complete output-mode catalog.
+A non-empty list is `Player.available_output_modes` ([ADR 014](adr/014-audio-output-hardware-probe-strategy.md)).
+pywiim reads it at connect and again on the configuration tier (~60 s). Known
+`mode` strings map to the existing friendly names. Unknown strings are omitted.
+`devName` is a label (a USB DAC's product string, or `"COAX Out"`) and is not
+the option name.
 
-Possible later use: enrich audio-output availability, especially USB DAC
-presence and capability metadata. Do not replace the existing output probe
-strategy until this endpoint is tested on multiple WiiM models and firmware
-versions.
+The list does **not** include Bluetooth Out or DLNA Out and does **not** change
+when the app is on Bluetooth Out. Current output still comes from
+`getNewAudioOutputHardwareMode` (`hardware`, `source`, `audiocast`).
+
+Captured bodies:
+
+| Device | Firmware | Rows |
+| --- | --- | --- |
+| WiiM Pro (`WiiM_Pro_with_gc4a`) | `Linkplay.4.8.833748` | SPDIF Optical, AUX Line, COAX. An older `Linkplay.4.8.814756` returned `[]` while the jacks existed, so an empty list falls through to the model catalog. |
+| WiiM Ultra | (ozbenh, pywiim #20) | AUX Line, SPDIF Optical, COAX, PHONE_JACK Headphone, UAC (Topping D70). `index` 1 is AUX while hardware mode 2 is Line; `index` 5 is UAC while hardware mode 8 is USB. |
+| WiiM Sound Lite, WiiM Amp (`WiiM_Amp_4layer`), Audio Pro A10 MkII W | `Linkplay.5.2.x` (wiim #270) | One `AUDIO_OUTPUT_SPEAKER_MODE` row, `devName` `"Speaker Out"`. Hardware mode is 7. |
+| Arylic H50, UP2STREAM Amp V4 | `Linkplay.4.6.529755`, `4.6.415145` | `unknown command`. |
+
+`getAudioOutputModeSupportList` returns the same `index` and `mode` rows without
+`soundCard`. It is documented on the community HTTP API and is not called at
+runtime. `setSoundCardOutputMode` is not used; selecting an output still sends
+`setAudioOutputHardwareMode`.
 
 ## Related daily-use APIs
 

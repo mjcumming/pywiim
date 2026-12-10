@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.13] - 2026-12-10
+
+### Fixed
+
+- **Audio output list** — `available_output_modes` now comes from `getSoundCardModeSupportList` when that list has known mode rows, refreshed about every 60 seconds. An empty list, `unknown command`, or a failed read falls back to the model catalog. WiiM Amp and `WiiM_Amp_4layer` fall back to Speaker Out; Pro and Pro Plus to Line, Optical, and Coax; Mini to Line and Optical; Ultra keeps USB and Headphone; Amp Ultra keeps Line, USB, and HDMI; Amp Pro keeps Line and USB. Mode 7 is Speaker Out when the device reported a speaker row, HDMI Out when the catalog lists HDMI, and unresolved otherwise, so a WiiM Amp and an Audio Pro A10 MkII W no longer show Unknown with the streamer jacks ([wiim#270](https://github.com/mjcumming/wiim/issues/270)). Selecting an output still sends `setAudioOutputHardwareMode`. Read-only checks: WiiM Pro (`WiiM_Pro_with_gc4a`, `Linkplay.4.8.833748`) returns Optical, Line, and Coax; Arylic H50 (`ARYLIC_H50`, `Linkplay.4.6.529755`) does not answer the list and stays on the current jack. Amp Ultra HDMI and the speaker rows for Amp and the A10 are from reports, not a local write test.
+
 ### Added
 
 - **UPnP stream handover** — `Player.set_av_transport_uri(uri, metadata)` sends `SetAVTransportURI` with the caller's DIDL-Lite document and then `Play`. `Player.set_next_av_transport_uri(uri, metadata)` sends `SetNextAVTransportURI` for the single item that starts when the current one ends. A grouped follower sends either command to the leader. `play_url()` is unchanged and still sends the URL alone over HTTP.
