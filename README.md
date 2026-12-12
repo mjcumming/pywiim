@@ -10,7 +10,7 @@ If you use the integration, please [star this repository](https://github.com/mjc
 
 ## Overview
 
-Give it an address. pywiim finds the speaker, asks what that model can do, and hands you a `Player`. Playback, volume, sources, groups, and EQ go through the player, which keeps the last state it heard. When the speaker sends a UPnP event, the track and the volume update on their own.
+Give it an address. pywiim finds the speaker, asks what that model can do, and hands you a `Player`. Playback, volume, sources, groups, and EQ go through the player, which keeps the last state it heard. UPnP can drive that player too: a stream with its metadata, the next item, and the queue. Events from the speaker update the track and the volume on their own.
 
 `WiiMClient` is the connection underneath, there when you need the HTTP calls themselves. A Mini, an Ultra, and an Audio Pro each report their own features, so check `client.capabilities` before you call something optional.
 
@@ -78,7 +78,7 @@ asyncio.run(main())
 
 ## How it works
 
-Commands go over HTTP. UPnP events report changes.
+The player takes commands over HTTP and over UPnP. Play, pause, volume, source, and EQ use HTTP. `set_av_transport_uri` sends UPnP `SetAVTransportURI` and then `Play`. The next item and the queue use UPnP actions as well, including the WiiM PlayQueue service where that is what the speaker implements. UPnP events report track and volume changes.
 
 Pass a host and leave the port unset. The client tries HTTPS on 443, then 4443 and 8443, then HTTP. A WiiM answers on HTTPS. An Audio Pro MkII answers on HTTPS port 4443 and expects a client certificate. The device profile chooses that path.
 
