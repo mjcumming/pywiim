@@ -1,6 +1,8 @@
 # pywiim
 
-Play a WiiM from Python. Group two rooms, switch the input, set the EQ, and read back what the speaker is actually doing. The same library runs the [WiiM Home Assistant integration](https://github.com/mjcumming/wiim) and the [Music Assistant](https://www.music-assistant.io/) add-on. A script of your own can call it the same way.
+pywiim is the Python implementation for WiiM, LinkPlay, and related devices. It has the broadest coverage of those speakers: playback, groups, sources, EQ, outputs, and the differences between models. The [WiiM Home Assistant integration](https://github.com/mjcumming/wiim) and the [Music Assistant](https://www.music-assistant.io/) add-on both run on it. A script of your own calls the same library.
+
+Group two rooms, switch the input, set the EQ, and read back what the speaker is actually doing.
 
 If you use the integration, please [star this repository](https://github.com/mjcumming/pywiim).
 
