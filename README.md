@@ -1,6 +1,8 @@
 # pywiim
 
-Python library for WiiM and LinkPlay device control with command-line tools for discovery, diagnostics, and monitoring.
+Play a WiiM from Python. Group two rooms, switch the input, set the EQ, and read back what the speaker is actually doing. The same library runs the [WiiM Home Assistant integration](https://github.com/mjcumming/wiim) and the [Music Assistant](https://www.music-assistant.io/) add-on. A script of your own can call it the same way.
+
+If you use the integration, please [star this repository](https://github.com/mjcumming/pywiim).
 
 [![CI](https://github.com/mjcumming/pywiim/actions/workflows/ci.yml/badge.svg)](https://github.com/mjcumming/pywiim/actions/workflows/ci.yml) [![Security](https://github.com/mjcumming/pywiim/actions/workflows/security.yml/badge.svg)](https://github.com/mjcumming/pywiim/actions/workflows/security.yml) [![codecov](https://codecov.io/gh/mjcumming/pywiim/branch/main/graph/badge.svg)](https://codecov.io/gh/mjcumming/pywiim) [![PyPI version](https://img.shields.io/pypi/v/pywiim)](https://pypi.org/project/pywiim/) [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -8,9 +10,9 @@ Python library for WiiM and LinkPlay device control with command-line tools for 
 
 ## Overview
 
-`pywiim` is an asynchronous Python library for WiiM and other LinkPlay speakers. Call `Player` for cached state and controls. `WiiMClient` is the HTTP transport behind it. On connect, the client probes the speaker and stores the result in `client.capabilities`. UPnP events can refresh playback, volume, and track metadata. The library powers the [WiiM Home Assistant integration](https://github.com/mjcumming/wiim) and can be used directly in Python.
+Give it an address. pywiim finds the speaker, asks what that model can do, and hands you a `Player`. Playback, volume, sources, groups, and EQ go through the player, which keeps the last state it heard. When the speaker sends a UPnP event, the track and the volume update on their own.
 
-Pass a host and omit `port` and `protocol`. The client tries HTTPS on 443, then 4443 and 8443, then HTTP. WiiM speakers answer on HTTPS. Audio Pro MkII answers on HTTPS port 4443 with a client certificate; the device profile selects that path. See [ADR 015](docs/design/adr/015-https-default-and-protocol-port-fallback.md).
+`WiiMClient` is the connection underneath, there when you need the HTTP calls themselves. A Mini, an Ultra, and an Audio Pro each report their own features, so check `client.capabilities` before you call something optional.
 
 ## Devices
 
@@ -74,23 +76,21 @@ asyncio.run(main())
 
 `player.eq_preset` can be a device-reported preset, `Custom` for an unsaved graphic curve, `Off`, or `None` when unknown. `player.peq_enabled` is the separate parametric EQ state when the speaker supports it. More examples are in the [quick start](docs/user/QUICK_START.md) and the [API reference](docs/integration/API_REFERENCE.md).
 
-### Upgrading from 2.x
-
-Version 3.0 makes unknown EQ status explicit. `get_eq_status()` can return `None`, and an invalid preset list raises an error. `set_eq_custom()` takes ten gains in dB, from -12 to +12. Replacing a saved PEQ profile requires `overwrite=True`. PEQ and RoomFit reads omit incomplete bands. Later 3.0 releases added the surfaces in the feature list, including DLNA Out, the voice remote, RoomFit, and output channel. The [changelog](CHANGELOG.md) has the compatibility notes, starting with [3.0.0](CHANGELOG.md).
-
 ## How it works
 
-Commands go over HTTP. UPnP events report changes; they are not a second control path. [ADR 004](docs/design/adr/004-upnp-events-http-control.md) records that split.
+Commands go over HTTP. UPnP events report changes.
 
-`client.capabilities` is the gate for optional HTTP features. Integrations should read that dict rather than deciding support from the model name alone. [ADR 018](docs/design/adr/018-capabilities-dict-source-of-truth.md).
+Pass a host and leave the port unset. The client tries HTTPS on 443, then 4443 and 8443, then HTTP. A WiiM answers on HTTPS. An Audio Pro MkII answers on HTTPS port 4443 and expects a client certificate. The device profile chooses that path.
+
+`client.capabilities` is the gate for optional features. Read that dict before you trust a model name.
 
 Device profiles choose vendor behavior: which of HTTP or UPnP is authoritative for play state, the loop-mode scheme, and connection requirements such as Audio Pro MkII mutual TLS. [Device profiles](docs/design/DEVICE_PROFILES.md).
 
-`play_notification()` tries the firmware prompt (`playPromptUrl`) on sources the library treats as native, such as wifi, TuneIn, and USB. When that path is unreliable it uses `play_url`, which interrupts the current session so the notification is heard. `force_interrupt=True` always uses `play_url`. The result reports `method_used`, `source_before`, `likely_interrupted`, and `reason`. Duck-and-resume depends on the firmware and the source. [ADR 012](docs/design/adr/012-play-notification-and-tts-fallback.md).
+`play_notification()` tries the firmware prompt (`playPromptUrl`) on sources the library treats as native, such as wifi, TuneIn, and USB. When that path is unreliable it uses `play_url`, which interrupts the current session so the notification is heard. `force_interrupt=True` always uses `play_url`. The result reports `method_used`, `source_before`, `likely_interrupted`, and `reason`. Duck-and-resume depends on the firmware and the source.
 
-`player.media_position` and `player.media_duration` are the last values reported by the device. The library does not estimate position between readings. [ADR 007](docs/design/adr/007-media-position-raw-from-device.md).
+`player.media_position` and `player.media_duration` are the last values reported by the device. The library does not estimate position between readings.
 
-Read next: [Architecture](docs/design/ARCHITECTURE.md), [LinkPlay control](docs/design/LINKPLAY_ARCHITECTURE.md), [protocol detection](docs/design/PROTOCOL_DETECTION.md), and the [ADR index](docs/design/adr/README.md).
+Read next: [Architecture](docs/design/ARCHITECTURE.md), [LinkPlay control](docs/design/LINKPLAY_ARCHITECTURE.md), and [protocol detection](docs/design/PROTOCOL_DETECTION.md).
 
 ## Command-line tools
 
@@ -109,7 +109,7 @@ Pass a host. In Python, omit `port`. The tools' `--port` option still defaults t
 - [API reference](docs/integration/API_REFERENCE.md)
 - [Home Assistant integration](docs/integration/HA_INTEGRATION.md) and [capability map](docs/integration/HA_CAPABILITIES.md)
 - [Tested devices](docs/user/TESTED_DEVICES.md) and [device profiles](docs/design/DEVICE_PROFILES.md)
-- [Architecture](docs/design/ARCHITECTURE.md), [data flow](docs/design/ARCHITECTURE_DATA_FLOW.md), [group state](docs/design/STATE_MANAGEMENT.md), and [ADRs](docs/design/adr/README.md)
+- [Architecture](docs/design/ARCHITECTURE.md), [data flow](docs/design/ARCHITECTURE_DATA_FLOW.md), and [group state](docs/design/STATE_MANAGEMENT.md)
 - [Documentation index](docs/README.md)
 
 ## Optional MCP server (`wiim-mcp`)
