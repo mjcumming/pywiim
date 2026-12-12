@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-Get started with `pywiim` in 5 minutes.
+Get started with `pywiim` in a few minutes. Use `Player` for state and controls. `WiiMClient` is the HTTP connection behind it.
 
 ## Installation
 
@@ -8,113 +8,106 @@ Get started with `pywiim` in 5 minutes.
 pip install pywiim
 ```
 
-## Your First Script
+Python 3.11 or later is required.
 
-Create a file `test_device.py`:
+## Your first script
+
+Create `test_device.py`. Replace the address with the speaker's IP or hostname. Omit the port so the client can probe HTTPS first, then fall back.
 
 ```python
 import asyncio
-from pywiim import WiiMClient
+
+from pywiim import Player, WiiMClient
+
 
 async def main():
-    # Replace with your device IP
     client = WiiMClient("192.168.1.100")
-    
+    player = Player(client)
     try:
-        # Get device info
-        info = await client.get_device_info_model()
-        print(f"Connected to: {info.name}")
-        print(f"Model: {info.model}")
-        print(f"Firmware: {info.firmware}")
-        
-        # Get current status
-        status = await client.get_player_status()
-        print(f"\nCurrent Status:")
-        print(f"  State: {status.get('play_state')}")
-        print(f"  Volume: {status.get('volume', 0):.0%}")
-        print(f"  Source: {status.get('source')}")
-        
-        # Control playback
-        print("\nSetting volume to 50%...")
-        await client.set_volume(0.5)
-        
-        print("Starting playback...")
-        await client.play()
-        
+        await player.refresh(full=True)
+        print(f"Device: {player.name} ({player.model_name or player.model})")
+        print(f"Firmware: {player.firmware}")
+        print(f"State: {player.play_state}")
+        print(f"Volume: {player.volume_level}")
+        print(f"Source: {player.source}")
+
+        await player.set_volume(0.5)
+        await player.play()
     finally:
         await client.close()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
 
 Run it:
+
 ```bash
 python test_device.py
 ```
 
-## Common Tasks
+## Common tasks
 
-### Get Device Information
+These snippets assume `player` has already been refreshed, as in the script above.
+
+### Volume and mute
 
 ```python
-client = WiiMClient("192.168.1.100")
-info = await client.get_device_info_model()
-print(f"{info.name} - {info.model} (fw: {info.firmware})")
-await client.close()
+await player.set_volume(0.5)
+await player.set_mute(True)
+await player.set_mute(False)
 ```
 
-### Control Volume
+### Playback
 
 ```python
-# Set volume to 50%
-await client.set_volume(0.5)
-
-# Mute
-await client.set_mute(True)
-
-# Unmute
-await client.set_mute(False)
+await player.play()
+await player.pause()
+await player.stop()
+await player.next_track()
+await player.previous_track()
 ```
 
-### Control Playback
+### Play a preset
 
 ```python
-await client.play()
-await client.pause()
-await client.stop()
-await client.next_track()
-await client.previous_track()
+if player.client.capabilities.get("supports_presets"):
+    await player.play_preset(1)
 ```
 
-### Play a Preset
+### Check capabilities
+
+Optional features are gated on `player.client.capabilities`. A model name is not enough.
 
 ```python
-# Get available presets
-presets = await client.get_presets()
-print(f"Available presets: {[p.get('name') for p in presets]}")
-
-# Play preset #1
-await client.play_preset(1)
-```
-
-### Check Capabilities
-
-```python
-# Capabilities are auto-detected
-info = await client.get_device_info_model()
-
-# Check what's supported
-caps = client.capabilities
-if caps.get("supports_presets"):
-    presets = await client.get_presets()
+caps = player.client.capabilities
 if caps.get("supports_eq"):
-    eq_presets = await client.get_eq_presets()
+    print(player.eq_preset)
+if caps.get("supports_peq"):
+    print(player.peq_enabled)
 ```
 
-## Next Steps
+## Command-line tools
 
-- Read [API Reference](../integration/API_REFERENCE.md) for complete API documentation
-- Check [Examples](EXAMPLES.md) for more code examples
-- See [DIAGNOSTICS.md](DIAGNOSTICS.md) for troubleshooting
+The same install provides four tools. Pass a host. Their `--port` option still defaults to 80: that port is tried first, and the client then continues through the HTTPS and HTTP probe list. Run `--help` on a tool for its current flags.
 
+```bash
+wiim-discover
+wiim-diagnostics 192.168.1.100 --output report.json
+wiim-monitor 192.168.1.100
+wiim-verify 192.168.1.100
+```
+
+`wiim-monitor` prints live playback, volume, mute, the current input, and the speaker's group role. It applies UPnP events when the speaker sends them and uses HTTP polling otherwise. `--callback-host` overrides the address advertised for UPnP callbacks when auto-detection picks the wrong interface. `--upnp-verbose` prints the event payload. Press Ctrl+C to stop and print the poll and event counts.
+
+`wiim-verify` changes playback, volume, and source, so it can interrupt listening. It attempts to restore volume, mute, and source. EQ checks are read-only. Multiroom checks read status and leave the group unchanged.
+
+`wiim-discover` and `wiim-diagnostics` are documented in [DISCOVERY.md](DISCOVERY.md) and [DIAGNOSTICS.md](DIAGNOSTICS.md).
+
+## Next steps
+
+- [API reference](../integration/API_REFERENCE.md)
+- [Examples](EXAMPLES.md)
+- [Tested devices](TESTED_DEVICES.md)
+- [Diagnostics](DIAGNOSTICS.md)

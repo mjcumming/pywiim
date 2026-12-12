@@ -599,21 +599,19 @@ if player.is_master:
 
 #### Media Position and Duration
 
-The Player provides real-time position tracking using a **hybrid approach** that combines HTTP polling, UPnP events, and position estimation for smooth updates:
+`player.media_position` and `player.media_duration` are the last values reported by the device. The library does not run a playback clock or estimate position between readings. An integration that wants a moving progress bar records when it read the value and advances that display itself. See [ADR 007](../design/adr/007-media-position-raw-from-device.md).
 
 ```python
-player.media_position  # int | None - Current position in seconds
-player.media_duration  # int | None - Track duration in seconds
-player.media_position_updated_at  # float | None - Unix timestamp of last update
+player.media_position  # int | None - last reported position in seconds
+player.media_duration  # int | None - last reported track duration in seconds
 ```
 
-**How Position Updates Work:**
+**How position updates work:**
 
-1. **HTTP Polling** - `await player.refresh()` fetches current state (typically every 5-10s)
-2. **UPnP Events** - Real-time notifications when tracks change or playback state changes (requires UPnP setup)
-3. **Position Estimation** - Automatically ticks every second while playing for smooth progress bars
+1. **HTTP polling** — `await player.refresh()` reads the device.
+2. **UPnP events** — when subscribed, a speaker can report position when a track starts, playback starts, or a seek completes. Events do not stream position during playback.
 
-The `StateSynchronizer` intelligently merges these three sources, providing accurate position without constant network requests.
+`StateSynchronizer` merges those readings and returns the raw value. There is no library-owned `media_position_updated_at`.
 
 **Example - Simple Position Monitoring:**
 
@@ -636,7 +634,7 @@ if position and duration:
 
 ```python
 def on_state_changed():
-    """Called every second while playing + on all state changes."""
+    """Called when a poll or UPnP event updates player state."""
     pos = player.media_position
     dur = player.media_duration
     if pos and dur:
@@ -644,7 +642,7 @@ def on_state_changed():
 
 player = Player(client, on_state_changed=on_state_changed)
 await player.refresh()
-await player.play()  # Callback fires automatically every second while playing
+await player.play()  # Callback fires when state changes, not on a one-second timer
 ```
 
 **Example - With UPnP for Real-time Events:**
@@ -673,14 +671,7 @@ player = Player(client, upnp_client=upnp_client)
 # and is started with eventer.start(). See UPNP_INTEGRATION.md for full example.
 ```
 
-Position then updates via UPnP events (when subscribed), position estimation (smooth 1-second ticks), and HTTP polling (fallback + verification).
-
-**Position Estimation:**
-- Runs automatically in background while playing
-- Updates every second for smooth UI progress
-- Resets on track changes and seeks
-- Clamps to duration to prevent overflow
-- No manual intervention needed
+A later poll or UPnP event replaces the cached reading. The library does not add elapsed time between those readings. Smooth progress in a UI belongs in the integration, using the time it read `media_position`.
 
 #### Position & Duration Edge Cases
 
@@ -783,17 +774,17 @@ if player.media_position is not None:
 **Important limitation**: UPnP events provide position/duration **only when tracks start**, not continuously during playback.
 
 ```python
-# ✅ UPnP sends position/duration in these scenarios:
+# UPnP sends position/duration in these scenarios:
 # - Track changes (new song starts)
 # - Playback starts from idle/stopped
 # - Manual seek completes
 
-# ❌ UPnP does NOT send position during continuous playback
-# Position is estimated locally using a timer
-# HTTP polling every 5 seconds corrects drift
+# UPnP does not send position during continuous playback.
+# The library keeps the last device reading until the next poll or event.
+# It does not estimate position with a timer.
 ```
 
-This is why the library uses **hybrid position tracking** (UPnP events + local estimation + HTTP polling).
+The next HTTP poll or UPnP event replaces that reading. An integration that wants the displayed position to move records the time it read `media_position` and advances the display itself.
 
 ##### 7. Source-Specific Behavior Summary
 
@@ -828,22 +819,20 @@ else:
 position = player.media_position or 0
 duration = player.media_duration or 0
 
-# ✅ GOOD: Use position_updated_at to detect stale data
-if player.media_position_updated_at:
-    age = time.time() - player.media_position_updated_at
-    if age > 30:
-        # Position data is stale
-        pass
+# The integration records when it observed the device value.
+# pywiim does not keep media_position_updated_at (removed; see ADR 007).
+observed_at = time.time()
+observed_position = player.media_position
 
 # ❌ BAD: Assume position/duration always exist
 progress = (player.media_position / player.media_duration) * 100  # May raise TypeError/ZeroDivisionError
 ```
 
-**Summary**: The library handles all position/duration edge cases automatically. Your integration code should:
+**Summary**: The library normalizes device position and duration (units, negatives, and values that cannot be a progress). Your integration code should:
 1. Always check for `None` before using position/duration
 2. Don't show progress bars when duration is `None` (live streams)
 3. Trust the returned values - they're already validated and clamped
-4. Use the automatic position callbacks for smooth UI updates
+4. Advance a progress display from the raw reading and the time the integration read it. Callbacks fire when a poll or event updates state. They do not tick position every second.
 
 #### Other Properties
 
@@ -1207,12 +1196,12 @@ When you call `seek()`:
 1. Command is sent to device via HTTP API
 2. Cached state is updated immediately (optimistic update)
 3. `on_state_changed` callback fires with new position
-4. Position is confirmed by next UPnP event or HTTP poll
-5. Position estimation resumes from new position
+4. The next UPnP event or HTTP poll replaces that value with the device reading
+5. Until that reading arrives, `media_position` stays at the cached value. The library does not estimate forward from it
 
 ```python
 def on_position_update():
-    """Called immediately after seek, then every second while playing."""
+    """Called when state changes, including the optimistic seek update."""
     print(f"Position: {player.media_position}s")
 
 player = Player(client, on_state_changed=on_position_update)
@@ -1231,35 +1220,35 @@ import asyncio
 from pywiim import Player, WiiMClient
 
 async def monitor_playback():
-    """Monitor playback with smooth position updates."""
-    
+    """Print position when a poll or event updates player state."""
+
     def on_state_changed():
-        # Called every second while playing
+        # Called when state changes, not on a one-second timer
         pos = player.media_position
         dur = player.media_duration
-        
+
         if pos and dur:
             progress = (pos / dur) * 100
             mins, secs = divmod(pos, 60)
             dur_mins, dur_secs = divmod(dur, 60)
             print(f"{mins:02d}:{secs:02d} / {dur_mins:02d}:{dur_secs:02d} ({progress:.1f}%)")
-    
+
     player = Player(WiiMClient("192.168.1.100"), on_state_changed=on_state_changed)
     await player.refresh()
     await player.play()
-    
-    # Position updates automatically every second via callback
-    # No need to poll in a loop!
-    await asyncio.sleep(60)  # Just keep the program running
+
+    # media_position stays at the last device reading until the next poll or event.
+    # Advance a UI clock in the integration from that reading and the time you read it.
+    await asyncio.sleep(60)
 
 asyncio.run(monitor_playback())
 ```
 
 **Key Points:**
-- No need to call `refresh()` after `seek()` - state updates automatically
-- Position estimation provides smooth 1-second updates while playing
-- Callbacks fire on seeks, track changes, and every second during playback
-- Hybrid approach (HTTP + UPnP + estimation) ensures reliability
+- No need to call `refresh()` after `seek()` for the command itself; the next poll or event confirms the device value
+- `media_position` stays at the last device reading until that next poll or event
+- Callbacks fire when state changes. They do not tick position every second during playback
+- HTTP and UPnP supply the readings. The integration owns any smooth progress clock ([ADR 007](../design/adr/007-media-position-raw-from-device.md))
 
 ### Notification Playback
 

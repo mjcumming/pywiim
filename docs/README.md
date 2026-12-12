@@ -6,7 +6,7 @@ This directory contains all project documentation, organized by purpose and audi
 
 ### 📖 [User Documentation](user/)
 Documentation for end users of the library:
-- **QUICK_START.md** - Get started quickly
+- **QUICK_START.md** - Player quick start, and a short note on `wiim-monitor`
 - **EXAMPLES.md** - Code examples
 - **DISCOVERY.md** - Device discovery guide
 - **DIAGNOSTICS.md** - Diagnostic tool guide
@@ -26,6 +26,9 @@ Design documentation, architecture decisions, and patterns:
 - **SOURCE_ENUMERATION_VS_SELECTION.md** - Source system documentation
 - **OPERATION_PATTERNS.md** - Operation implementation patterns (trust API, handle preconditions)
 - **PROTOCOL_DETECTION.md** - Protocol/port detection strategy
+- **STATE_MANAGEMENT.md** - Master-to-slave metadata propagation in a group
+- **WIIM_DISCOVERED_APIS.md** - WiiM-only API findings
+- **[adr/](design/adr/README.md)** - Architecture decisions 001–027
 
 ### 💻 [Development Guides](development/)
 Guides for developers working on the project:
@@ -35,10 +38,13 @@ Guides for developers working on the project:
 Real hardware and manual API probes:
 - **REAL-DEVICE-TESTING.md** - Unified test runner, tiered suites, `WIIM_TEST_DEVICE`
 - **CURL_HTTPAPI.md** - `curl` against local devices (HTTPS, read-only examples, DLNA cast research notes)
+- **GROUP_TEST_CLI.md** - `wiim-group-test` and `wiim-join-test`
+- **GROUP_ROUTING_TESTS.md** - Group routing checks
 
 ### 🔌 [Integration Guides](integration/)
 Guides for integrating the library with frameworks:
 - **HA_INTEGRATION.md** - Home Assistant integration guide (polling, session management, UPnP)
+- **HA_CAPABILITIES.md** - Capability flags the Home Assistant integration gates on
 - **API_REFERENCE.md** - Complete API reference
 
 
@@ -49,7 +55,9 @@ Guides for integrating the library with frameworks:
 - **Setting up development?** See [DEVELOPMENT.md](development/DEVELOPMENT.md)
 - **Probing devices with `curl`?** See [CURL_HTTPAPI.md](testing/CURL_HTTPAPI.md)
 - **Integrating with Home Assistant?** Check [HA_INTEGRATION.md](integration/HA_INTEGRATION.md)
-- **Looking for device compatibility?** See [DEVICE_PROFILES.md](design/DEVICE_PROFILES.md)
+- **Looking for device compatibility?** See [DEVICE_PROFILES.md](design/DEVICE_PROFILES.md) and [TESTED_DEVICES.md](user/TESTED_DEVICES.md)
+- **Which decisions are recorded?** See the [ADR index](design/adr/README.md)
+- **Mapping capabilities into Home Assistant?** See [HA_CAPABILITIES.md](integration/HA_CAPABILITIES.md)
 - **Understanding state synchronization?** See [ARCHITECTURE_DATA_FLOW.md](design/ARCHITECTURE_DATA_FLOW.md)
 - **UPnP integration details?** See [UPNP_INTEGRATION.md](design/UPNP_INTEGRATION.md)
 

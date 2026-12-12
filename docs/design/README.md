@@ -25,6 +25,15 @@ Decisions we have explicitly committed to (e.g. user-facing stability, API contr
 - **[016: Connect-time probes](adr/016-connect-time-read-only-capability-probes.md)** - Read-only probes, retries; complements 003
 - **[017: EQ Off and presets](adr/017-eq-off-and-dynamic-preset-resolution.md)** - “Off” semantics; resolve preset names from device list
 - **[018: Capabilities dict](adr/018-capabilities-dict-source-of-truth.md)** - `client.capabilities` is the source of truth for optional HTTP features; integrations gate on it, not model alone
+- **[019: 12V trigger](adr/019-12v-trigger-cache-and-configuration-tier-refresh.md)** - Static capability, cache, and configuration-tier refresh
+- **[020: Output channel](adr/020-solo-and-group-channel-selection.md)** - Solo and group channel selection (Proposed)
+- **[021: A10 MkII AUX](adr/021-a10-mkii-aux-input-evidence.md)** - Advertised command evidence and selectable inputs (Proposed)
+- **[022: EQ preset lists](adr/022-eq-preset-list-refresh.md)** - Refresh saved preset names separately from the active EQ state
+- **[023: Daily use](adr/023-daily-use-surface.md)** - Prefer daily listening and automation over set-and-forget app screens
+- **[024: getStatusEx](adr/024-getstatusex-off-regular-poll.md)** - Keep `getStatusEx` off the regular poll
+- **[025: Voice remote](adr/025-wiim-voice-remote-state-and-volume-step.md)** - Capability, cached state, volume step, and what stays unimplemented
+- **[026: DLNA Out](adr/026-dlna-out-renderers.md)** - Toggle, renderer list, enable/disable, cadence, and identity
+- **[027: MCU tone](adr/027-mcu-tone-controls-over-uart-passthrough.md)** - Audio Pro bass, treble, night mode, and sub level over the UART passthrough
 
 When changing behavior that might be covered by an ADR, check the ADR first. When making a significant decision, add a new ADR (see `adr/README.md` for format). **Full table:** [adr/README.md](adr/README.md).
 
@@ -32,6 +41,7 @@ When changing behavior that might be covered by an ADR, check the ADR first. Whe
 
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - High-level system architecture, components, and design patterns
 - **[ARCHITECTURE_DATA_FLOW.md](ARCHITECTURE_DATA_FLOW.md)** - State synchronization, data flow, play state identification, and position handling
+- **[STATE_MANAGEMENT.md](STATE_MANAGEMENT.md)** - Master-to-slave metadata propagation in a group
 
 ## Design Principles
 
@@ -54,13 +64,3 @@ When changing behavior that might be covered by an ADR, check the ADR first. Whe
 
 - **[OPERATION_PATTERNS.md](OPERATION_PATTERNS.md)** - State-changing operation patterns (trust API, handle preconditions)
 - **[SOURCE_ENUMERATION_VS_SELECTION.md](SOURCE_ENUMERATION_VS_SELECTION.md)** - Two-layer source system (enumerable vs selectable)
-
-## Documentation Status
-
-All design documentation has been consolidated and updated as of 2025-01-XX:
-- ✅ Merged overlapping documents
-- ✅ Removed outdated information
-- ✅ Updated cross-references
-- ✅ Consolidated from 15 files to 12 files
-
-See [CONSOLIDATION_PLAN.md](CONSOLIDATION_PLAN.md) for details on the consolidation process.
