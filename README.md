@@ -97,11 +97,31 @@ Read next: [Architecture](docs/design/ARCHITECTURE.md), [LinkPlay control](docs/
 Pass a host. In Python, omit `port`. The tools' `--port` option still defaults to 80: that port is tried first, and the client then continues through the HTTPS and HTTP probe list. Use each tool's `--help` for the current flags.
 
 - `wiim-discover` finds speakers with SSDP/UPnP or a network scan. [Discovery guide](docs/user/DISCOVERY.md)
-- `wiim-diagnostics HOST` collects a support report, including EQ, DLNA Out, and voice-remote sections when those capabilities are present. [Diagnostics guide](docs/user/DIAGNOSTICS.md)
+- `wiim-diagnostics HOST` reads one speaker and lists what it can do. [See what your speaker can do](#see-what-your-speaker-can-do).
 - `wiim-monitor HOST` prints live playback, volume, input, and group role. It uses UPnP events when they arrive and HTTP polling otherwise. [Monitor notes](docs/user/QUICK_START.md#command-line-tools)
 - `wiim-verify HOST` exercises playback, volume, and sources, so it can interrupt listening. EQ checks are read-only. Multiroom checks read status and leave group membership unchanged.
 
 `wiim-group-test` and `wiim-join-test` are maintainer tools. See the [group test CLI](docs/testing/GROUP_TEST_CLI.md) and [group routing tests](docs/testing/GROUP_ROUTING_TESTS.md).
+
+## See what your speaker can do
+
+`wiim-diagnostics` is the command. It reads the speaker and prints the model string, the firmware, and the features this library detected. Playback stays where it was.
+
+```bash
+wiim-diagnostics 192.168.1.100
+```
+
+Look for the supported-features line. That is the answer for this player. Save the report when you want to keep it, or when you want a model added to the [tested devices](docs/user/TESTED_DEVICES.md) list:
+
+```bash
+wiim-diagnostics 192.168.1.100 --output report.json
+```
+
+Open an [issue](https://github.com/mjcumming/pywiim/issues) or a pull request with the model string, the firmware, and what you tried. A pull request adds one row to that table. The same report is how a speaker that fails gets recorded, once the problem is fixed.
+
+The JSON file includes the speaker name, MAC addresses, UUID, and the address you passed in. Take those out before you post the file in public. The model string and the firmware are the two values the table needs. In Home Assistant, the device diagnostics download is the same kind of record.
+
+`wiim-verify` is a different tool. It changes playback, volume, and source, so it is the wrong command for a capability list. Details of the report are in the [diagnostics guide](docs/user/DIAGNOSTICS.md).
 
 ## Documentation
 
