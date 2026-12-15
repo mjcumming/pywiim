@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.16] - 2026-12-15
+
+### Fixed
+
+- **WiiM group join** ([wiim#344](https://github.com/mjcumming/wiim/issues/344)) — a WiiM slave on the router path joins with `multiroom:JoinGroup:IP=<master ip>:uuid=<master uuid>`. The uuid is the master's `getStatusEx` uuid. Arylic, Audio Pro, and other LinkPlay slaves stay on `ConnectMasterAp:JoinGroupMaster:eth<ip>:wifi0.0.0.0`, which is the join Arylic documents. Wi-Fi Direct is unchanged. The command is chosen before the request. Sound Lite firmware `Linkplay.5.2.838341` answers `OK` to `JoinGroupMaster` and stays solo; `JoinGroup` is the command that groups it. Every join now polls until the slave is in the group and treats it as failed only if it is still solo after 15 seconds. Checked on the cabin players, all restored to solo: a WiiM Pro (`Linkplay.4.8.833748`) joined an Arylic H50 with `JoinGroup`, and the H50 (`Linkplay.4.6.529755`) joined that Pro with `JoinGroupMaster`. Both commands also joined an UP2STREAM Amp V4 (`4.6.415145`) in the earlier matrix. See [ADR 028](docs/design/adr/028-wiim-router-join-command.md).
+
 ## [3.0.15] - 2026-12-10
 
 ### Fixed

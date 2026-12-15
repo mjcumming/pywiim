@@ -188,14 +188,26 @@ multiroom:Ungroup
 - **Target**: Send to any device in the group
 
 #### Join Group Command
+
+The command is chosen before the request and sent **to the slave**, using the slave's own HTTP or HTTPS. There is no second attempt. See [ADR 028](adr/028-wiim-router-join-command.md).
+
+WiiM slave on the router path, when the master's `getStatusEx` uuid is known:
+
+```
+multiroom:JoinGroup:IP=<master_ip>:uuid=<master_uuid>
+```
+
+Every other router-mode slave (Arylic, Audio Pro, other LinkPlay), and a WiiM slave whose master uuid is missing:
+
 ```
 ConnectMasterAp:JoinGroupMaster:eth<master_ip>:wifi0.0.0.0
 ```
-- **Purpose**: Join this device as slave to a master's multiroom group
-- **Target**: Send to the **slave device's IP** (using slave's protocol!)
-- **Parameters**: `<master_ip>` - IP address of the master device
 
-**🚨 CRITICAL**: Command must be sent **TO the slave device** using **the slave's protocol** (HTTP or HTTPS). Using the master's protocol will cause SSL/connection failures with mixed-protocol devices.
+Wi-Fi Direct (firmware older than 4.2.8020) stays on the SSID form of `ConnectMasterAp`.
+
+Arylic's published API documents only `JoinGroupMaster`. The cabin Arylic H50 (`Linkplay.4.6.529755`) and UP2STREAM Amp V4 (`4.6.415145`) also accepted `JoinGroup`, and so did a WiiM Pro on `Linkplay.4.8.833748`. Those boards are left on `JoinGroupMaster` except the WiiM Pro. Sound Lite firmware `Linkplay.5.2.838341` answers `OK` to `JoinGroupMaster` and stays solo; `JoinGroup` is what groups it ([wiim#344](https://github.com/mjcumming/wiim/issues/344)).
+
+After either command, pywiim polls the slave until it is no longer solo. Success returns immediately. A slave still solo at 15 seconds is a failed join. The same deadline is used for every device.
 
 ### Group Status Detection
 

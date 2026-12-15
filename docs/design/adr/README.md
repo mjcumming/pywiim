@@ -59,5 +59,6 @@ File naming: `NNN-short-slug.md` (e.g. `002-trust-api-after-success.md`). Number
 | [025](025-wiim-voice-remote-state-and-volume-step.md) | WiiM Voice Remote — Capability, State Sources, Volume Step, and Safety | Accepted |
 | [026](026-dlna-out-renderers.md) | DLNA Out — Toggle, Capability, Renderer List, Enable/Disable, Cadence, and Identity | Accepted |
 | [027](027-mcu-tone-controls-over-uart-passthrough.md) | MCU Tone Controls over the UART Passthrough | Accepted |
+| [028](028-wiim-router-join-command.md) | WiiM Router Join Uses `multiroom:JoinGroup` | Accepted |
 
 When adding a new ADR, add a row to this table.

@@ -45,6 +45,26 @@ def _needs_wifi_direct_mode(device_info: DeviceInfo | None) -> bool:
     return device_info.needs_wifi_direct_multiroom
 
 
+def join_group_uuid(slave_info: DeviceInfo | None, master_info: DeviceInfo | None) -> str | None:
+    """Master uuid for ``multiroom:JoinGroup``, or None for the legacy join.
+
+    A WiiM slave on the router path joins with the master's ``getStatusEx`` uuid.
+    Wi-Fi Direct, and every other brand, keep ``ConnectMasterAp:JoinGroupMaster``.
+    The choice is made before the request: there is no second attempt.
+    """
+    if slave_info is None or master_info is None:
+        return None
+    if _needs_wifi_direct_mode(slave_info) or _needs_wifi_direct_mode(master_info):
+        return None
+    # Local import: profiles is heavier than this module and is not needed otherwise.
+    from ..profiles import detect_vendor
+
+    if detect_vendor(slave_info) != "wiim":
+        return None
+    uuid = (master_info.uuid or "").strip()
+    return uuid or None
+
+
 class GroupAPI:
     """Helpers for creating / managing LinkPlay multi-room groups.
 
@@ -241,6 +261,7 @@ class GroupAPI:
         master_device_info: DeviceInfo | None = None,
         master_ssid: str | None = None,
         master_wifi_channel: int | None = None,
+        master_uuid: str | None = None,
     ) -> None:
         """Join the group hosted by *master_ip*.
 
@@ -257,6 +278,9 @@ class GroupAPI:
                 Used when SSID is fetched separately from getStatus endpoint.
             master_wifi_channel: Optional WiFi channel for WiFi Direct mode.
                 Used when channel is fetched separately from getStatus endpoint.
+            master_uuid: Master's ``getStatusEx`` uuid. When set, and Wi-Fi Direct
+                is not in use, the slave is joined with ``multiroom:JoinGroup``.
+                Callers pass this only for a WiiM slave. See ``join_group_uuid``.
 
         Raises:
             WiiMError: If the request fails.
@@ -313,7 +337,11 @@ class GroupAPI:
                 master_device_info.wmrm_version if master_device_info else "unknown",
                 master_device_info.firmware if master_device_info else "unknown",
             )
-            command = f"ConnectMasterAp:JoinGroupMaster:eth{master_ip}:wifi0.0.0.0"
+            uuid = (master_uuid or "").strip()
+            if uuid:
+                command = f"multiroom:JoinGroup:IP={master_ip}:uuid={uuid}"
+            else:
+                command = f"ConnectMasterAp:JoinGroupMaster:eth{master_ip}:wifi0.0.0.0"
 
         endpoint = f"/httpapi.asp?command={command}"
         _logger.debug("Sending join command to slave device: endpoint=%s", endpoint)

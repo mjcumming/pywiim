@@ -239,6 +239,47 @@ class TestGroupAPIOperations:
         assert f"ConnectMasterAp:JoinGroupMaster:eth{master_ip}:wifi0.0.0.0" in call_args
 
     @pytest.mark.asyncio
+    async def test_join_slave_wiim_uuid_command(self, mock_client):
+        """WiiM router joins send multiroom:JoinGroup with the master uuid."""
+        master_ip = "192.168.1.101"
+        master_uuid = "FF98F09CC21FF6EC8C9A3F58"
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="OK"))
+
+        await mock_client.join_slave(master_ip, master_uuid=master_uuid)
+
+        call_args = mock_client._request.call_args[0][0]
+        assert f"multiroom:JoinGroup:IP={master_ip}:uuid={master_uuid}" in call_args
+        assert "JoinGroupMaster" not in call_args
+
+    @pytest.mark.asyncio
+    async def test_join_slave_wifi_direct_ignores_uuid(self, mock_client):
+        """Wi-Fi Direct keeps the SSID command even when a uuid is available."""
+        import binascii
+
+        from pywiim.models import DeviceInfo
+
+        master_ip = "192.168.1.101"
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="OK"))
+        master_device_info = DeviceInfo(
+            uuid="FF9700234C0A1EB1DA5E0714",
+            model="WiiM Mini",
+            firmware="4.2.5000",
+            ssid="MyWiFiNetwork",
+            wifi_channel=6,
+        )
+
+        await mock_client.join_slave(
+            master_ip,
+            master_device_info=master_device_info,
+            master_uuid=master_device_info.uuid,
+        )
+
+        call_args = mock_client._request.call_args[0][0]
+        ssid_hex = binascii.hexlify(b"MyWiFiNetwork").decode()
+        assert f"ConnectMasterAp:ssid={ssid_hex}:ch=6:auth=OPEN:encry=NONE:pwd=:chext=0" in call_args
+        assert "multiroom:JoinGroup" not in call_args
+
+    @pytest.mark.asyncio
     async def test_leave_group(self, mock_client):
         """Test leaving a group."""
         mock_client._group_master = "192.168.1.101"
@@ -562,3 +603,39 @@ class TestGroupAPIDeviceGroupInfo:
 
         assert isinstance(result, DeviceGroupInfo)
         assert result.role == "solo"
+
+
+class TestJoinGroupUuid:
+    """Which slaves are sent multiroom:JoinGroup."""
+
+    def test_wiim_slave_uses_master_uuid(self):
+        from pywiim.api.group import join_group_uuid
+
+        slave = DeviceInfo(model="WiiM Sound Lite", firmware="Linkplay.5.2.838341")
+        master = DeviceInfo(model="WiiM Amp", firmware="Linkplay.5.2.834734", uuid="FF98F09CC21FF6EC8C9A3F58")
+
+        assert join_group_uuid(slave, master) == "FF98F09CC21FF6EC8C9A3F58"
+
+    def test_arylic_slave_keeps_legacy_command(self):
+        from pywiim.api.group import join_group_uuid
+
+        slave = DeviceInfo(model="ARYLIC_H50", firmware="Linkplay.4.6.529755")
+        master = DeviceInfo(model="WiiM Pro", firmware="Linkplay.4.8.833748", uuid="FF98F09CC21FF6EC8C9A3F58")
+
+        assert join_group_uuid(slave, master) is None
+
+    def test_wifi_direct_keeps_legacy_command(self):
+        from pywiim.api.group import join_group_uuid
+
+        slave = DeviceInfo(model="WiiM Mini", firmware="4.2.5000")
+        master = DeviceInfo(model="WiiM Mini", firmware="4.2.5000", uuid="FF9700234C0A1EB1DA5E0714")
+
+        assert join_group_uuid(slave, master) is None
+
+    def test_missing_uuid_keeps_legacy_command(self):
+        from pywiim.api.group import join_group_uuid
+
+        slave = DeviceInfo(model="WiiM Pro", firmware="Linkplay.4.8.833748")
+        master = DeviceInfo(model="WiiM Amp", firmware="Linkplay.5.2.834734", uuid=None)
+
+        assert join_group_uuid(slave, master) is None

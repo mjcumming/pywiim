@@ -788,3 +788,52 @@ class TestCrossCoordinatorRoleInference:
         assert master._detected_role == "master"  # Should be updated
         assert master._group is not None  # Group should be created
         master.client.get_slaves_info.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_returns_as_soon_as_the_slave_joins(self, group_ops, mock_player, monkeypatch):
+        from pywiim.player import groupops as groupops_module
+
+        clock = {"t": 0.0}
+
+        def monotonic() -> float:
+            return clock["t"]
+
+        async def sleep(seconds: float) -> None:
+            clock["t"] += seconds
+
+        calls = {"n": 0}
+
+        async def refresh(full: bool = False) -> None:
+            calls["n"] += 1
+            mock_player._detected_role = "solo" if calls["n"] < 2 else "slave"
+
+        monkeypatch.setattr(groupops_module.time, "monotonic", monotonic)
+        monkeypatch.setattr(groupops_module.asyncio, "sleep", sleep)
+        mock_player.refresh = refresh
+
+        assert await group_ops._wait_until_grouped() is True
+        assert clock["t"] == pytest.approx(groupops_module.JOIN_VERIFY_POLL_SECONDS)
+        assert clock["t"] < groupops_module.JOIN_VERIFY_TIMEOUT_SECONDS
+
+    @pytest.mark.asyncio
+    async def test_fails_at_fifteen_seconds_while_still_solo(self, group_ops, mock_player, monkeypatch):
+        from pywiim.player import groupops as groupops_module
+
+        clock = {"t": 0.0}
+
+        def monotonic() -> float:
+            return clock["t"]
+
+        async def sleep(seconds: float) -> None:
+            clock["t"] += seconds
+
+        async def refresh(full: bool = False) -> None:
+            mock_player._detected_role = "solo"
+
+        monkeypatch.setattr(groupops_module.time, "monotonic", monotonic)
+        monkeypatch.setattr(groupops_module.asyncio, "sleep", sleep)
+        mock_player.refresh = refresh
+
+        assert groupops_module.JOIN_VERIFY_TIMEOUT_SECONDS == 15.0
+        assert await group_ops._wait_until_grouped() is False
+        assert clock["t"] == pytest.approx(15.0)
