@@ -4303,6 +4303,7 @@ class TestPlayerMediaMetadata:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid="master-uuid",
         )
 
     @pytest.mark.asyncio
@@ -4821,6 +4822,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid="master-uuid",
         )
 
     @pytest.mark.asyncio
@@ -5231,6 +5233,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid="master-uuid",
         )
 
     @pytest.mark.asyncio
@@ -5300,6 +5303,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid="master-uuid",
         )
 
     @pytest.mark.asyncio
@@ -5365,6 +5369,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid=None,
         )
 
     @pytest.mark.asyncio
@@ -5445,6 +5450,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid="MyWiFiNetwork",
             master_wifi_channel=6,
+            master_uuid=None,
         )
 
         # Note: The actual WiFi Direct mode command format is tested in test_group.py::test_join_slave_wifi_direct_mode
@@ -5524,6 +5530,7 @@ class TestPlayerGroupOperations:
             master_device_info=master._device_info,
             master_ssid=None,
             master_wifi_channel=None,
+            master_uuid=None,
         )
 
 

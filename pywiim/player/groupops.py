@@ -15,13 +15,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Any
+
+from ..api.group import join_group_uuid
 
 if TYPE_CHECKING:
     from ..group import Group
     from . import Player
 
 _LOGGER = logging.getLogger(__name__)
+
+# One deadline for every join. The check starts immediately and returns as soon
+# as the slave is grouped. A speaker still solo at this limit is a failed join.
+JOIN_VERIFY_TIMEOUT_SECONDS = 15.0
+JOIN_VERIFY_POLL_SECONDS = 1.0
 
 
 class GroupOperations:
@@ -573,6 +581,7 @@ class GroupOperations:
             master_device_info=master_info,
             master_ssid=master_ssid,
             master_wifi_channel=master_wifi_channel,
+            master_uuid=join_group_uuid(slave_info, master_info),
         )
 
         # Optimistic local state update for immediate UI feedback.
@@ -585,49 +594,16 @@ class GroupOperations:
             optimistic_link_applied = True
             self._notify_all_group_members(optimistic_group)
 
-        # CRITICAL: join_slave() always returns "OK" even when it fails
-        # For Gen1 devices (especially WiFi Direct), the device needs time to:
-        # 1. Process the join command
-        # 2. Connect to master's WiFi Direct network (if applicable)
-        # 3. Update its internal state
-        # 4. Update the group field from "0" to "1"
-        # We need to wait and retry the check multiple times
-
-        # Determine wait time based on device type
-        if use_wifi_direct:
-            # WiFi Direct mode (Gen1) - needs significant time for network connection
-            # WiFi Direct connections can take 5-10+ seconds to establish
-            initial_delay = 10.0
-            retry_delay = 2.0
-            max_retries = 3
-        else:
-            # Router-based mode (modern devices) - usually faster (just API state update)
-            initial_delay = 1.0
-            retry_delay = 0.5
-            max_retries = 3
-
-        # Wait initial delay before first check
-        await asyncio.sleep(initial_delay)
-
-        # Retry checking if device became a slave
-        join_verified = False
-        for attempt in range(max_retries):
-            await self.player.refresh(full=False)
-
-            if not self.player.is_solo:
-                # Device is no longer solo - join succeeded!
-                join_verified = True
-                _LOGGER.debug(
-                    "Join verified for %s after %d attempt(s) (delay=%.1fs)",
-                    self.player.host,
-                    attempt + 1,
-                    initial_delay + (attempt * retry_delay),
-                )
-                break
-
-            # Still solo - wait and retry
-            if attempt < max_retries - 1:  # Don't wait after last attempt
-                await asyncio.sleep(retry_delay)
+        # The device answers OK when it ignores the join. Poll until the slave
+        # leaves solo, or until the shared deadline. Same limit for every device.
+        started = time.monotonic()
+        join_verified = await self._wait_until_grouped()
+        if join_verified:
+            _LOGGER.debug(
+                "Join verified for %s after %.1fs",
+                self.player.host,
+                time.monotonic() - started,
+            )
 
         # Verify the join actually worked by checking device state
         # If still solo after all retries, the join failed (but API returned success)
@@ -655,8 +631,9 @@ class GroupOperations:
                 )
             else:
                 _LOGGER.warning(
-                    "join_slave() returned success but %s is still solo - join may have failed.",
+                    "join_slave() returned success but %s is still solo after %.0fs - join may have failed.",
                     self.player.host,
+                    JOIN_VERIFY_TIMEOUT_SECONDS,
                 )
 
             # Roll back optimistic local link if verification failed.
@@ -677,6 +654,18 @@ class GroupOperations:
         # Also notify old group members if the joiner left a different group
         if old_group is not None and old_group != master.group:
             self._notify_all_group_members(old_group)
+
+    async def _wait_until_grouped(self) -> bool:
+        """Return True once this player is no longer solo, or False at the deadline."""
+        deadline = time.monotonic() + JOIN_VERIFY_TIMEOUT_SECONDS
+        while True:
+            await self.player.refresh(full=False)
+            if not self.player.is_solo:
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            await asyncio.sleep(min(JOIN_VERIFY_POLL_SECONDS, remaining))
 
     async def _leave_via_master_kick(self, master: Any) -> None:
         """Leave group by having master kick us (for WiFi Direct mode).
