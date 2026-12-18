@@ -114,6 +114,8 @@ class TestFriendlyModelName:
     def test_audio_pro_model_maps_to_branding_name(self):
         """Known Audio Pro model should map to friendly branding name."""
         assert to_friendly_model_name("A10") == "Audio Pro A10"
+        assert to_friendly_model_name("C20") == "Audio Pro C20"
+        assert to_friendly_model_name("C20 Speaker") == "Audio Pro C20"
 
     def test_edifier_model_maps_to_branding_name(self):
         """The Edifier MS50A reports its model in capitals (wiim#275)."""

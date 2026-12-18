@@ -97,6 +97,15 @@ class TestVendorDetection:
             profile = get_device_profile(device_info)
             assert profile.vendor == "audio_pro", f"Failed for model: {model}"
 
+    @pytest.mark.parametrize("model", ["C20 Speaker", "C20"])
+    def test_audio_pro_c20_model(self, model):
+        """C20 uses the Audio Pro MkII profile even without firmware information."""
+        profile = get_device_profile(DeviceInfo(uuid="c20", model=model))
+        assert profile.vendor == "audio_pro"
+        assert profile.generation == "mkii"
+        assert profile.connection.requires_client_cert
+        assert profile.state_sources.source == "upnp"
+
     def test_audio_pro_c5_mkii_model(self):
         """C5 MkII model string is Audio Pro MkII (issue #266)."""
         device_info = DeviceInfo(uuid="test", name="AudioPro C5MkII Bad WC OG", model="C5MkII")

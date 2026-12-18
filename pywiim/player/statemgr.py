@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import aiohttp
 
-from ..api.constants import MODE_MAP, PEQ_PLUGIN_URI
+from ..api.constants import PEQ_PLUGIN_URI
+from ..api.source_modes import MODE_MAP
 from ..exceptions import WiiMError, WiiMTimeoutError
 from ..metadata import is_valid_metadata_value
 from ..models import parse_output_channel

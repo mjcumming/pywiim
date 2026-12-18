@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.17] - 2026-12-18
+
+### Fixed
+
+- **Audio Pro C20 inputs** ([#71](https://github.com/mjcumming/pywiim/issues/71)) — the C20 Speaker catalog includes HDMI (TV/ARC), Phono, Optical In, Line In, Bluetooth, and Network, without the spurious RCA, USB, or Coaxial inputs. HDMI selection sends the case-sensitive `switchmode:HDMI`; PlayMode 54 reports Phono. An empty input list falls back to the hardware catalog. Based on ehagfalk's device tests on firmware `audiopro_c20-user 1.56.634269`; Network selection while idle was inconclusive.
+
 ## [3.0.16] - 2026-12-15
 
 ### Fixed

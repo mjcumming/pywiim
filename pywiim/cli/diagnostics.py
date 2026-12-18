@@ -792,7 +792,7 @@ class DeviceDiagnostics:
 
     async def _test_sources(self) -> dict[str, Any]:
         """Test source enumeration and selection capabilities."""
-        from pywiim.api.constants import MODE_MAP
+        from pywiim.api.source_modes import MODE_MAP
 
         try:
             # Get enumerable sources (from input_list)

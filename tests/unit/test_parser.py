@@ -334,6 +334,10 @@ class TestParsePlayerStatus:
         parsed_mode34, _ = parse_player_status(raw_mode34)
         assert parsed_mode34["source"] == "lyrion"
 
+        # Mode 54 = phono (Audio Pro C20, pywiim#71)
+        parsed_mode54, _ = parse_player_status({"mode": "54"})
+        assert parsed_mode54["source"] == "phono"
+
         # Mode 60 = line_in (Audio Pro A10 MkII WiiM Edition)
         raw_mode60 = {"mode": "60"}
         parsed_mode60, _ = parse_player_status(raw_mode60)

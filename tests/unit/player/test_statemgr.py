@@ -1401,7 +1401,10 @@ class TestStateManager:
         mock_player._state_synchronizer.update_from_http.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_refresh_uses_get_control_device_info_for_upnp_source_profile(self, state_manager, mock_player):
+    @pytest.mark.parametrize(("mode", "source"), [("44", "rca"), ("49", "hdmi"), ("54", "phono")])
+    async def test_refresh_uses_get_control_device_info_for_upnp_source_profile(
+        self, state_manager, mock_player, mode, source
+    ):
         """When profile.state_sources.source == 'upnp', refresh polls GetControlDeviceInfo.
 
         The resulting PlayMode is mapped via MODE_MAP and injected into the HTTP status dict
@@ -1412,11 +1415,11 @@ class TestStateManager:
         mock_player.client.get_player_status_model = AsyncMock(return_value=mock_status)
         TestStateManager._setup_refresh_mocks(mock_player, state_manager)
 
-        # Set up UPnP client with get_control_device_info returning PlayMode=44 (rca)
+        # Set up UPnP client with get_control_device_info returning the hardware PlayMode
         mock_upnp_client = MagicMock()
         mock_upnp_client.get_volume = AsyncMock(return_value=50)
         mock_upnp_client.get_mute = AsyncMock(return_value=False)
-        mock_upnp_client.get_control_device_info = AsyncMock(return_value={"PlayMode": "44"})
+        mock_upnp_client.get_control_device_info = AsyncMock(return_value={"PlayMode": mode})
         mock_player._upnp_client = mock_upnp_client
 
         # Set profile with source="upnp"
@@ -1433,7 +1436,7 @@ class TestStateManager:
 
         mock_upnp_client.get_control_device_info.assert_called_once()
         call_kwargs = mock_player._state_synchronizer.update_from_http.call_args[0][0]
-        assert call_kwargs.get("source") == "rca"
+        assert call_kwargs.get("source") == source
 
     @pytest.mark.asyncio
     async def test_seed_source_after_profile_on_full_refresh(self, state_manager, mock_player):

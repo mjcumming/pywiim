@@ -15,7 +15,6 @@ from urllib.parse import quote
 
 from .constants import (
     EQ_NUMERIC_MAP,
-    MODE_MAP,
     PLAY_MODE_NORMAL,
     PLAY_MODE_REPEAT_ALL,
     PLAY_MODE_REPEAT_ONE,
@@ -23,6 +22,7 @@ from .constants import (
     PLAY_MODE_SHUFFLE_REPEAT_ALL,
     STATUS_MAP,
 )
+from .source_modes import MODE_MAP
 
 _LOGGER = logging.getLogger(__name__)
 

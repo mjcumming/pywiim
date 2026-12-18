@@ -114,6 +114,12 @@ DEVICE_CAPABILITIES: dict[str, DeviceInputs] = {
         inputs=["bluetooth", "optical", "rca", "hdmi"],
         notes="Audio Pro A28: WiFi, Bluetooth, Optical In, RCA/Line In, HDMI In",
     ),
+    "c20_speaker": DeviceInputs(
+        inputs=["bluetooth", "line_in", "optical", "phono", "hdmi"],
+        ignore_plm_bits=[2, 5],  # USB and Coaxial are not C20 inputs.
+        notes="Audio Pro C20: WiFi, Bluetooth, Line In (RCA), Optical, Phono (MM), HDMI ARC. "
+        "Confirmed switchmode:HDMI and switchmode:phono (pywiim#71).",
+    ),
     "addon_c5_mkii_speaker": DeviceInputs(
         inputs=["bluetooth", "rca"],
         notes="Audio Pro ADDON C5 MkII: WiFi, Bluetooth, RCA/Line In",
@@ -131,6 +137,9 @@ DEVICE_CAPABILITIES: dict[str, DeviceInputs] = {
         notes="Generic LinkPlay-based devices: augment plm_support with common inputs",
     ),
 }
+
+# Bare model alias in addition to the reported project "C20 Speaker".
+DEVICE_CAPABILITIES["c20"] = DEVICE_CAPABILITIES["c20_speaker"]
 
 
 def get_device_inputs(model: str | None, vendor: str | None = None) -> DeviceInputs | None:

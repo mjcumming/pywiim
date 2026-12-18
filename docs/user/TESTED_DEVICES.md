@@ -12,6 +12,7 @@ A device is on the list when there's a record of it working: a maintainer's own 
 | WiiM | Sound | not recorded | not recorded | WiiM | Display control ([wiim#281](https://github.com/mjcumming/wiim/issues/281)) |
 | WiiM | Sound Lite | not recorded | `Linkplay.5.2.829446` | WiiM | Audio output modes ([wiim#270](https://github.com/mjcumming/wiim/issues/270)); Voice Remote device with a WiiM Remote 2 LE ([wiim#320](https://github.com/mjcumming/wiim/issues/320#issuecomment-7241168756)) |
 | Audio Pro | A10 MkII | not recorded | not recorded | Audio Pro MkII | Line-in switching and EQ presets ([wiim#187](https://github.com/mjcumming/wiim/issues/187)) |
+| Audio Pro | C20 | `C20 Speaker` | `audiopro_c20-user 1.56.634269` | Audio Pro MkII | Hardware report confirms HDMI and Phono switch commands and PlayMode 49/54; Network while idle unverified ([pywiim#71](https://github.com/mjcumming/pywiim/issues/71)) |
 | Arylic | H50 | `ARYLIC_H50` | `Linkplay.4.6.529755` | Arylic | Audio output status reads as Line Out (hardware 2). Both output-mode lists return `unknown command` (2026-12-10 read). |
 | Arylic | Up2Stream Amp V4 | `UP2STREAM_AMP_V4` | `4.6.415145` | Arylic | Audio output not supported, noted in [API design patterns](../design/API_DESIGN_PATTERNS.md) |
 | ArtSound | Smart Stream 2 | `Huan_HI8` | `4.6.415145` | LinkPlay generic | HDMI in the source list and selectable; a Network selection does not stick while an HDMI signal is present ([pywiim#48](https://github.com/mjcumming/pywiim/issues/48)) |
