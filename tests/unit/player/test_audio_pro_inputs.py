@@ -1,4 +1,4 @@
-"""A10 MkII input evidence from wiim#187; no command assumptions for other devices."""
+"""Hardware-verified Audio Pro input catalogs and command spellings."""
 
 from unittest.mock import AsyncMock
 
@@ -159,3 +159,68 @@ async def test_force_refresh_clears_obsolete_command_evidence(a10_client):
     a10_client.capabilities.update(detected)
     assert a10_client.capabilities["source_command_overrides"] == {}
     assert a10_client.capabilities["selectable_source_ids"] is None
+
+
+@pytest.fixture(params=["C20 Speaker", "C20"])
+def c20_client(mock_client, request):
+    info = DeviceInfo(
+        uuid="c20",
+        model=request.param,
+        firmware="audiopro_c20-user 1.56 1.56 1.56.634269 test-keys",
+        plm_support="0x10434",
+    )
+    mock_client._capabilities = detect_device_capabilities(info)
+    return mock_client, info
+
+
+@pytest.mark.parametrize(
+    ("input_list", "plm_support"), [(None, "0x10434"), ([], "0x10434"), ([], "0x10436"), (["wifi"], "0x10434")]
+)
+async def test_c20_available_sources(c20_client, input_list, plm_support):
+    client, info = c20_client
+    player = Player(client)
+    player._device_info = info.model_copy(update={"input_list": input_list, "plm_support": plm_support})
+    assert client.capabilities["vendor"] == "audio_pro"
+    assert client.capabilities["source_command_overrides"] == {"hdmi": "HDMI"}
+    assert set(player.available_sources) == {"Network", "Bluetooth", "Line In", "Optical In", "HDMI", "Phono"}
+    assert {entry["id"] for entry in player.source_catalog if entry["selectable"]} == {
+        "network",
+        "bluetooth",
+        "line_in",
+        "optical",
+        "hdmi",
+        "phono",
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "command", "source_id"),
+    [
+        ("HDMI", "HDMI", "hdmi"),
+        ("hdmi", "HDMI", "hdmi"),
+        ("Phono", "phono", "phono"),
+        ("Line In", "line-in", "line_in"),
+        ("Optical In", "optical", "optical"),
+        ("Bluetooth", "bluetooth", "bluetooth"),
+    ],
+)
+async def test_c20_switchmode_commands(c20_client, source, command, source_id):
+    client, info = c20_client
+    player = Player(client)
+    player._device_info = info
+    player._status_model = PlayerStatus(source="wifi")
+    # HTTP may omit the source on MkII; UPnP supplies PlayMode on refresh.
+    client.get_player_status_model = AsyncMock(return_value=PlayerStatus())
+    await player.set_source(source)
+    commands = [entry.args[0] for entry in client._request.await_args_list if "switchmode:" in entry.args[0]]
+    assert commands == [f"/httpapi.asp?command=setPlayerCmd:switchmode:{command}"]
+    assert player.source == source_id
+
+
+async def test_other_audio_pro_hdmi_keeps_default_case(mock_client):
+    mock_client._capabilities = detect_device_capabilities(DeviceInfo(uuid="a28", model="A28 Speaker"))
+    player = Player(mock_client)
+    mock_client.get_player_status_model = AsyncMock(return_value=PlayerStatus())
+    await player.set_source("HDMI")
+    commands = [entry.args[0] for entry in mock_client._request.await_args_list if "switchmode:" in entry.args[0]]
+    assert commands == ["/httpapi.asp?command=setPlayerCmd:switchmode:hdmi"]

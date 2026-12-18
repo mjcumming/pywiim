@@ -865,9 +865,10 @@ def detect_device_capabilities(device_info: DeviceInfo) -> dict[str, Any]:
         "supports_channel_balance": False,
     }
 
-    # ArtSound Smart Stream 2 accepts switchmode:HDMI and treats switchmode:hdmi
-    # as a successful no-op that returns the player to idle. pywiim#48.
-    if (device_info.model or "").lower().replace(" ", "_").replace("-", "_") == "huan_hi8":
+    # ArtSound Smart Stream 2 and Audio Pro C20 accept switchmode:HDMI and
+    # treat switchmode:hdmi as a successful no-op that returns the player to idle.
+    # pywiim#48 and #71.
+    if (device_info.model or "").lower().replace(" ", "_").replace("-", "_") in {"huan_hi8", "c20_speaker", "c20"}:
         capabilities["source_command_overrides"] = {"hdmi": "HDMI"}
 
     if capabilities["is_wiim_device"]:

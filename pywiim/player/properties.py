@@ -1177,7 +1177,7 @@ class PlayerProperties:
         # (e.g., Arylic UP2STREAM_AMP_V4 doesn't set line_in bit but has line_in hardware)
         # Also trigger fallback if only WiFi is present (need physical inputs)
         only_wifi = len(physical_inputs) == 1 and physical_inputs[0].lower() in ("wifi", "ethernet", "wi-fi")
-        if self.player._device_info.input_list is None or not physical_inputs or only_wifi:
+        if not self.player._device_info.input_list or not physical_inputs or only_wifi:
             vendor = self.player.client.capabilities.get("vendor", "").lower() if self.player.client else None
             device_inputs = get_device_inputs(self.player._device_info.model, vendor)
 

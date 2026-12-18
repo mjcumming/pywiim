@@ -81,6 +81,8 @@ _FRIENDLY_MODEL_MAP: dict[str, str] = {
     "a15": "Audio Pro A15",
     "a28": "Audio Pro A28",
     "c10": "Audio Pro C10",
+    "c20": "Audio Pro C20",
+    "c20_speaker": "Audio Pro C20",
     "edifier_ms50a": "Edifier MS50A",
 }
 

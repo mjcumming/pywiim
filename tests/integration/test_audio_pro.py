@@ -107,7 +107,7 @@ class TestAudioProUPnPGetControlDeviceInfo:
 
     async def test_get_control_device_info_play_mode_maps_to_source(self, audio_pro_client):
         """PlayMode returned by GetControlDeviceInfo must map to a known source string."""
-        from pywiim.api.constants import MODE_MAP
+        from pywiim.api.source_modes import MODE_MAP
         from pywiim.upnp.client import UpnpClient
 
         description_url = f"http://{AUDIO_PRO_IP}:49152/description.xml"
@@ -120,7 +120,7 @@ class TestAudioProUPnPGetControlDeviceInfo:
                 mapped = MODE_MAP.get(play_mode)
                 print(f"  mapped source={mapped!r}")
                 assert mapped is not None, (
-                    f"PlayMode {play_mode!r} not in MODE_MAP. " f"Need to add it to pywiim/api/constants.py"
+                    f"PlayMode {play_mode!r} not in MODE_MAP. " f"Need to add it to pywiim/api/source_modes.py"
                 )
         finally:
             await upnp_client.close()
