@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.18] - 2026-12-25
+
+### Fixed
+
+- WiiM Ultra no longer offers Coaxial as an input or sends a source switch for it. Coax Out remains available ([WiiM #353](https://github.com/mjcumming/wiim/issues/353)).
+
 ## [3.0.17] - 2026-12-18
 
 ### Fixed

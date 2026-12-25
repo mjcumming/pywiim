@@ -30,7 +30,7 @@ class DeviceInputs:
     ``outputs`` is the hardware output-mode list (friendly names) for models
     whose matcher is unambiguous. Bluetooth sinks are not listed here.
     WiiM streamer and amp lists live in ``_WIIM_OUTPUT_CATALOG`` because the
-    input matcher hits Ultra before Amp Ultra.
+    input and output catalogs have different model fallbacks.
     """
 
     # Physical audio inputs that can be selected as sources
@@ -44,6 +44,9 @@ class DeviceInputs:
 
     # Notes about this device's capabilities
     notes: str | None = None
+
+    # Never selectable, even if reported by firmware or the active source.
+    excluded_inputs: tuple[str, ...] = ()
 
 
 # Device capability database
@@ -79,9 +82,14 @@ DEVICE_CAPABILITIES: dict[str, DeviceInputs] = {
         "the same hardware with source=1 (wiim #270). No line/optical/coax out.",
     ),
     "wiim_ultra": DeviceInputs(
+        inputs=["bluetooth", "line_in", "optical", "usb", "hdmi", "phono"],
+        ignore_plm_bits=[5],
+        excluded_inputs=("coaxial",),
+        notes="WiiM Ultra has Coax Out only. Firmware may still report a coaxial input.",
+    ),
+    # Preserve the historical fallback for Amp Ultra and other partial Ultra matches.
+    "ultra_generic": DeviceInputs(
         inputs=["bluetooth", "line_in", "optical", "coaxial", "usb", "hdmi", "phono"],
-        notes="WiiM Ultra has Line In (RCA), Optical In, Coaxial In, USB Audio, HDMI In, "
-        "Phono In (turntable), Bluetooth, WiFi. Most feature-rich model.",
     ),
     # Generic fallback for unknown WiiM devices
     "wiim_generic": DeviceInputs(
@@ -168,8 +176,10 @@ def get_device_inputs(model: str | None, vendor: str | None = None) -> DeviceInp
             return DEVICE_CAPABILITIES["arylic_generic"]
 
     # Try partial matches for WiiM devices
-    if "wiim_ultra" in model_lower or "ultra" in model_lower:
+    if "wiim_ultra" in model_lower or model_lower in ("ultra", "wiimultra"):
         return DEVICE_CAPABILITIES["wiim_ultra"]
+    elif "ultra" in model_lower:
+        return DEVICE_CAPABILITIES["ultra_generic"]
     elif "wiim_pro_plus" in model_lower or "pro_plus" in model_lower:
         return DEVICE_CAPABILITIES["wiim_pro_plus"]
     elif "wiim_pro" in model_lower or "pro" in model_lower:

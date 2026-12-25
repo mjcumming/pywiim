@@ -211,3 +211,74 @@ class TestInputMetadataProbe:
 
         client.get_audio_input_capability.assert_not_called()
         assert "wiim_input_capability" not in caps
+
+
+class TestUltraInputs:
+    @pytest.mark.parametrize(
+        "inputs",
+        [
+            {},
+            {"plm_support": "0x20", "input_list": ["wifi"]},
+            {"plm_support": "0x2f", "input_list": ["wifi", "coaxial", "hdmi", "phono"]},
+        ],
+    )
+    def test_hardware_fallback_and_firmware_bits(self, mock_client, inputs):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="t", model="WiiM_Ultra", **inputs)
+        assert {e["id"] for e in player.source_catalog if e["selectable"]} == {
+            "bluetooth",
+            "line_in",
+            "optical",
+            "usb",
+            "hdmi",
+            "phono",
+            "network",
+        }
+        assert "Coaxial" not in player.available_sources
+
+    def test_overlay_and_active_state(self, mock_client):
+        mock_client.capabilities["wiim_input_capability"] = ["coaxial", "phono"]
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="t", model="WiiM Ultra", input_list=["optical"])
+        assert "Coaxial" not in player.available_sources
+        assert _entry(player.source_catalog, "phono")["selectable"]
+
+        player._status_model = PlayerStatus(source="coaxial", play_state="idle")
+        assert player.source == "coaxial"
+        assert player.source_name == "Coaxial"
+        assert "Coaxial" not in player.available_sources
+        assert _entry(player.source_catalog, "phono")["selectable"]
+        coax = _entry(player.source_catalog, "coaxial")
+        assert coax["is_current"] and not coax["selectable"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("source", ["Coaxial", "coax", "Coaxial In", "CD"])
+    async def test_direct_selection(self, mock_client, source):
+        mock_client.set_source = AsyncMock()
+        mock_client.capabilities["source_rename"] = {"coaxial": "CD"}
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="t", model="WiiM Ultra")
+        with pytest.raises(ValueError, match="not directly selectable"):
+            await player.set_source(source)
+        mock_client.set_source.assert_not_called()
+
+    @pytest.mark.parametrize("model", ["WiiM Amp Ultra", "LINK 2 Wireless multiroom HiFi player"])
+    def test_other_models_unchanged(self, mock_client, model):
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="t", model=model)
+        assert _entry(player.source_catalog, "coaxial")["selectable"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("model", "source", "command"),
+        [
+            ("WiiM Ultra", "Optical In", "optical"),
+            ("LINK 2 Wireless multiroom HiFi player", "Coaxial", "coaxial"),
+        ],
+    )
+    async def test_valid_switch(self, mock_client, model, source, command):
+        mock_client.set_source = AsyncMock()
+        player = Player(mock_client)
+        player._device_info = DeviceInfo(uuid="t", model=model)
+        await player.set_source(source)
+        mock_client.set_source.assert_awaited_once_with(command)

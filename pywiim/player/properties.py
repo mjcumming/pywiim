@@ -1264,6 +1264,10 @@ class PlayerProperties:
         # were unavailable (non-WiiM devices), preserving the heuristic behaviour above.
         all_sources = self._apply_wiim_input_overlay(all_sources, current_source)
 
+        # Neither firmware gap-fill nor active state can make an absent port selectable.
+        if device_info and device_info.excluded_inputs:
+            all_sources = [s for s in all_sources if canonical_source_key(s) not in device_info.excluded_inputs]
+
         # Normalize source names to Title Case format to match source property
         # This ensures Home Assistant validation works correctly (current source matches available_sources)
         # _normalize_source_name also applies user custom labels (getModeRename) as an overlay.
@@ -1403,9 +1407,13 @@ class PlayerProperties:
             catalog.append(entry)
             seen_ids.add(source_id)
 
-        if self.player.client.capabilities.get("selectable_source_ids") is not None:
-            if current_key and current_key not in seen_ids:
-                catalog.append(self._catalog_entry(current_key, self.source_name or current_key, True))
+        if current_key and current_key not in seen_ids:
+            caps = self.player.client.capabilities
+            hardware = get_device_inputs(self.player.model, caps.get("vendor"))
+            if caps.get("selectable_source_ids") is not None or (hardware and current_key in hardware.excluded_inputs):
+                entry = self._catalog_entry(current_key, self.source_name or current_key, True)
+                entry["selectable"] = False
+                catalog.append(entry)
                 seen_ids.add(current_key)
 
         # Append known service/protocol sources for integrations like Music Assistant.
