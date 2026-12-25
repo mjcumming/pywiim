@@ -16,6 +16,7 @@ from ..api.constants import (
     output_mode_int_for_probed_name,
 )
 from ..capabilities import _channel_balance_probe_success
+from ..device_capabilities import get_device_inputs
 from ..exceptions import WiiMError, WiiMResponseError
 from ..normalize import canonical_source_key, source_rename_reverse
 
@@ -50,6 +51,9 @@ class AudioConfiguration:
 
         # Capability-driven blocklist for device-specific switchmode quirks.
         blocked_ids = self._get_non_selectable_source_ids()
+        hardware = get_device_inputs(self.player.model, self.player.client.capabilities.get("vendor"))
+        if hardware:
+            blocked_ids.update(hardware.excluded_inputs)
         selectable_ids = self.player.client.capabilities.get("selectable_source_ids")
         if source_id in blocked_ids or (selectable_ids is not None and source_id not in selectable_ids):
             raise ValueError(
