@@ -351,6 +351,7 @@ API_ENDPOINT_DEBUG_INFO = "/httpapi.asp?command=getDebugInfo"
 
 # Multiroom endpoints
 API_ENDPOINT_GROUP_SLAVES = "/httpapi.asp?command=multiroom:getSlaveList"
+API_ENDPOINT_GROUP_NAME_LIST = "/httpapi.asp?command=multiroom:getnamegrouplist"
 API_ENDPOINT_GROUP_EXIT = "/httpapi.asp?command=multiroom:Ungroup"
 API_ENDPOINT_GROUP_KICK = "/httpapi.asp?command=multiroom:SlaveKickout:"
 API_ENDPOINT_GROUP_SLAVE_MUTE = "/httpapi.asp?command=multiroom:SlaveMute:"
@@ -798,6 +799,7 @@ __all__ = [
     "API_ENDPOINT_FIRMWARE",
     "API_ENDPOINT_DEBUG_INFO",
     "API_ENDPOINT_GROUP_SLAVES",
+    "API_ENDPOINT_GROUP_NAME_LIST",
     "API_ENDPOINT_GROUP_EXIT",
     "API_ENDPOINT_EQ_GET",
     "API_ENDPOINT_EQ_STATUS",

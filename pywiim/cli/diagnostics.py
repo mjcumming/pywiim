@@ -236,6 +236,8 @@ class DeviceDiagnostics:
         await probe("GetAcousticCapability", self.client.get_acoustic_capability)
         await probe("getAllRoutines", self.client.get_all_routines)
         await probe("getSoundCardModeSupportList", self.client.get_sound_card_mode_support_list)
+        await probe("getSlaveList", self.client.get_slave_list)
+        await probe("getnamegrouplist", self.client.get_saved_groups)
         await probe("Eq10HP", self.client.get_graphic_eq_bands)
         await probe("Eq10HPPresetList", self.client.get_graphic_eq_preset_list)
         await probe("RoomFit", self.client.get_room_correction)
@@ -647,11 +649,16 @@ class DeviceDiagnostics:
         try:
             await self.client.get_multiroom_status()  # Verify multiroom is supported
             slaves = await self.client.get_slaves()
+            slave_list = await self.client.get_slave_list()
+            saved = await self.client.get_saved_groups()
             return {
                 "supported": True,
                 "is_master": self.client.is_master,
                 "is_slave": self.client.is_slave,
                 "slave_count": len(slaves) if slaves else 0,
+                "group_type": slave_list.get("group_type"),
+                "surround": slave_list.get("surround"),
+                "saved_groups": saved.model_dump() if saved is not None else None,
             }
         except WiiMError:
             return {"supported": False}

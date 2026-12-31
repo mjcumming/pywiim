@@ -13,12 +13,15 @@ import logging
 import time
 from typing import Any
 
-from ..exceptions import WiiMResponseError
-from ..models import DeviceGroupInfo, DeviceInfo, GroupDeviceState, GroupState
+from pydantic import ValidationError
+
+from ..exceptions import WiiMError, WiiMResponseError
+from ..models import DeviceGroupInfo, DeviceInfo, GroupDeviceState, GroupState, SavedGroupList
 from .audio_settings import output_channel_value
 from .constants import (
     API_ENDPOINT_GROUP_EXIT,
     API_ENDPOINT_GROUP_KICK,
+    API_ENDPOINT_GROUP_NAME_LIST,
     API_ENDPOINT_GROUP_SLAVE_CHANNEL,
     API_ENDPOINT_GROUP_SLAVE_MUTE,
     API_ENDPOINT_GROUP_SLAVES,
@@ -183,15 +186,15 @@ class GroupAPI:
                     # Extract slave count and list
                     slave_count = slaves_resp.parsed.get("slaves", 0)
                     slave_list = slaves_resp.parsed.get("slave_list", [])
-                    wmrm_version = slaves_resp.parsed.get("wmrm_version")
 
                     # Build multiroom dict from getSlaveList data
                     multiroom = {
                         "slaves": slave_count,
                         "slave_list": slave_list,
                     }
-                    if wmrm_version:
-                        multiroom["wmrm_version"] = wmrm_version
+                    for key in ("wmrm_version", "group_type", "surround"):
+                        if slaves_resp.parsed.get(key) is not None:
+                            multiroom[key] = slaves_resp.parsed[key]
 
                     _logger.debug(
                         "get_multiroom_status: Populated multiroom from getSlaveList: %d slaves",
@@ -204,6 +207,40 @@ class GroupAPI:
         self._group_master = multiroom.get("master")
         self._group_slaves = multiroom.get("slaves", []) or []
         return multiroom
+
+    async def get_slave_list(self) -> dict[str, Any]:
+        """Return the raw ``multiroom:getSlaveList`` payload.
+
+        Includes ``group_type``, ``surround``, and per-slave ``channel`` /
+        ``group_channel`` when the firmware reports them. Solo devices can
+        still return a payload with ``slaves`` 0.
+        """
+        resp = await self._request(API_ENDPOINT_GROUP_SLAVES)  # type: ignore[attr-defined]
+        return resp.parsed if isinstance(resp.parsed, dict) else {}
+
+    async def get_saved_groups(self) -> SavedGroupList | None:
+        """Return saved multiroom profiles from ``multiroom:getnamegrouplist``.
+
+        Read-only. Unsupported firmware, ``unknown command``, and invalid
+        payloads return ``None``. This does not activate a profile.
+        """
+        try:
+            result = await self._request(API_ENDPOINT_GROUP_NAME_LIST)  # type: ignore[attr-defined]
+        except WiiMError:
+            return None
+        parsed = result.parsed
+        raw = (result.raw or "").strip().lower()
+        if "unknown command" in raw:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        error = str(parsed.get("error", "")).strip().lower()
+        if error in {"unsupported_command", "unknown command", "fail", "failed"}:
+            return None
+        try:
+            return SavedGroupList.model_validate(parsed)
+        except ValidationError:
+            return None
 
     # ------------------------------------------------------------------
     # Role helpers
@@ -413,13 +450,12 @@ class GroupAPI:
         and must be matched by UUID to find their internal IP.
 
         Returns:
-            List of slave dicts with ip, uuid, name, etc.
+            List of slave dicts with ip, uuid, name, channel, group_channel, etc.
         """
-        resp = await self._request(API_ENDPOINT_GROUP_SLAVES)  # type: ignore[attr-defined]
-        if isinstance(resp.parsed, dict):
-            slave_list = resp.parsed.get("slave_list", [])
-            if isinstance(slave_list, list):
-                return slave_list
+        payload = await self.get_slave_list()
+        slave_list = payload.get("slave_list", [])
+        if isinstance(slave_list, list):
+            return slave_list
         return []
 
     async def kick_slave(self, slave_ip: str) -> None:
