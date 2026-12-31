@@ -104,6 +104,9 @@ from .models import (
     Routine,
     RoutineList,
     RoutineStep,
+    SavedGroup,
+    SavedGroupList,
+    SavedGroupMember,
     SoundCardInfo,
     SoundCardModeSupport,
 )
@@ -119,7 +122,7 @@ from .profiles import (
 from .role import RoleDetectionResult, detect_role
 from .state import GroupStateSynchronizer, StateSynchronizer
 
-__version__ = "3.0.18"
+__version__ = "3.0.19"
 __all__ = [
     # Main client
     "WiiMClient",
@@ -146,6 +149,9 @@ __all__ = [
     "RoutineStep",
     "Routine",
     "RoutineList",
+    "SavedGroup",
+    "SavedGroupList",
+    "SavedGroupMember",
     "SoundCardInfo",
     "SoundCardModeSupport",
     # Discovery

@@ -9,6 +9,7 @@ import pytest
 from pywiim.api.constants import PEQ_PLUGIN_URI
 from pywiim.api.peq import GraphicEQBand, GraphicEQSettings, PEQBand, PEQSettings, RoomCorrectionSettings
 from pywiim.cli.diagnostics import DeviceDiagnostics
+from pywiim.models import SavedGroupList
 
 
 class DummyClient:
@@ -26,6 +27,8 @@ class DummyClient:
         self.get_acoustic_capability = AsyncMock(return_value=None)
         self.get_all_routines = AsyncMock(return_value=None)
         self.get_sound_card_mode_support_list = AsyncMock(return_value=[])
+        self.get_slave_list = AsyncMock(return_value={})
+        self.get_saved_groups = AsyncMock(return_value=None)
         self.get_graphic_eq_bands = AsyncMock(return_value=GraphicEQSettings())
         self.get_graphic_eq_preset_list = AsyncMock(return_value={"custom": [], "preset": []})
         self.get_room_correction = AsyncMock(return_value=RoomCorrectionSettings())
@@ -132,6 +135,12 @@ async def test_gather_discovered_api_info_stores_read_only_probe_results(capsys)
     client = DummyClient()
     client.get_mode_rename = AsyncMock(return_value={"optical": "TV"})
     client.get_sound_card_mode_support_list = AsyncMock(return_value=[{"mode": "usb"}])
+    client.get_slave_list = AsyncMock(return_value={"slaves": 0, "group_type": 1, "surround": 0})
+    client.get_saved_groups = AsyncMock(
+        return_value=SavedGroupList.model_validate(
+            {"grouplist": [{"group_name": "Theater", "group_id": "group-1", "group_type": 3}], "current_group_id": ""}
+        )
+    )
     client.get_graphic_eq_bands = AsyncMock(
         return_value=GraphicEQSettings(name="Flat", bands=[GraphicEQBand(name="band31hz", gain=0.0)])
     )
@@ -145,6 +154,10 @@ async def test_gather_discovered_api_info_stores_read_only_probe_results(capsys)
     assert result["getModeRename"]["supported"] is True
     assert result["getModeRename"]["value"] == {"optical": "TV"}
     assert result["getSoundCardModeSupportList"]["supported"] is True
+    assert result["getSlaveList"]["supported"] is True
+    assert result["getSlaveList"]["value"]["group_type"] == 1
+    assert result["getnamegrouplist"]["supported"] is True
+    assert result["getnamegrouplist"]["value"]["grouplist"][0]["group_type"] == 3
     assert result["Eq10HP"]["supported"] is True
     assert result["Eq10HP"]["value"]["name"] == "Flat"
     assert result["RoomFit"]["supported"] is True

@@ -791,6 +791,24 @@ class FeatureTester:
                 print(f"   ✓ get_slaves ({len(slaves) if slaves else 0} slaves)")
                 self._print_data("Slaves", slaves, show_always=True)
 
+            slave_list = await self.client.get_slave_list()
+            if slave_list:
+                self.results["passed"].append("multiroom: get_slave_list")
+                print(
+                    "   ✓ get_slave_list "
+                    f"(group_type: {slave_list.get('group_type')}, surround: {slave_list.get('surround')})"
+                )
+                self._print_data("Slave List", slave_list, show_always=True)
+
+            saved = await self.client.get_saved_groups()
+            if saved is not None:
+                self.results["passed"].append("multiroom: get_saved_groups")
+                print(f"   ✓ get_saved_groups ({len(saved.grouplist)} saved)")
+                self._print_data("Saved Groups", saved.model_dump(), show_always=True)
+            else:
+                self.results["not_supported"].append("multiroom: get_saved_groups")
+                print("   ⊘ get_saved_groups not supported")
+
             group_info = await self.client.get_device_group_info()
             if group_info:
                 self.results["passed"].append("multiroom: get_device_group_info")

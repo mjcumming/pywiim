@@ -52,6 +52,9 @@ __all__ = [
     "PlayerStatus",
     "SlaveInfo",
     "MultiroomInfo",
+    "SavedGroupMember",
+    "SavedGroup",
+    "SavedGroupList",
     "TrackMetadata",
     "EQInfo",
     "PollingMetrics",
@@ -314,12 +317,29 @@ class PlayerStatus(_WiimBase):
         return parse_output_channel(v)
 
 
+def _optional_int(value: Any) -> int | None:
+    """Parse an optional integer field from firmware strings or numbers."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 class SlaveInfo(BaseModel):
     """Represents a slave device in a multiroom group."""
 
     uuid: str | None = None
     ip: str  # IP address of the slave device
     name: str  # Display name of the slave device
+    channel: int | None = None
+    group_channel: int | None = None
+
+    @field_validator("channel", "group_channel", mode="before")
+    @classmethod
+    def _normalize_channel(cls, v: Any) -> int | None:
+        return _optional_int(v)
 
 
 class MultiroomInfo(BaseModel):
@@ -327,6 +347,43 @@ class MultiroomInfo(BaseModel):
 
     role: Literal["master", "slave", "solo"]
     slave_list: list[SlaveInfo] = []
+
+
+class SavedGroupMember(_WiimBase):
+    """One follower in a saved multiroom profile."""
+
+    name: str | None = None
+    uuid: str | None = None
+    ipv4: str | None = None
+    channel: int | None = None
+
+    @field_validator("channel", mode="before")
+    @classmethod
+    def _normalize_channel(cls, v: Any) -> int | None:
+        return _optional_int(v)
+
+
+class SavedGroup(_WiimBase):
+    """One saved multiroom profile from ``multiroom:getnamegrouplist``."""
+
+    group_name: str | None = None
+    group_id: str | None = None
+    group_type: int | None = None
+    channel: int | None = None
+    update_time: str | None = None
+    slavelist: list[SavedGroupMember] = Field(default_factory=list)
+
+    @field_validator("group_type", "channel", mode="before")
+    @classmethod
+    def _normalize_ints(cls, v: Any) -> int | None:
+        return _optional_int(v)
+
+
+class SavedGroupList(_WiimBase):
+    """Payload from ``multiroom:getnamegrouplist``."""
+
+    grouplist: list[SavedGroup] = Field(default_factory=list)
+    current_group_id: str | None = None
 
 
 class TrackMetadata(_WiimBase):

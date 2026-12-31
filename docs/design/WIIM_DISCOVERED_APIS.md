@@ -19,6 +19,8 @@ payloads are tested across more devices and firmware versions.
 | `GetAcousticCapability` | `client.get_acoustic_capability()` | `AcousticCapability` | Read-only acoustic capability blocks |
 | `getAllRoutines` | `client.get_all_routines()` | `RoutineList` | Read-only routine list |
 | `getSoundCardModeSupportList` | `client.get_sound_card_mode_support_list()` | `list[SoundCardModeSupport]` | Read-only output hardware metadata |
+| `multiroom:getSlaveList` | `client.get_slave_list()` | raw dict | Existing slave list; now also the source of `group_type`, `surround`, and `group_channel` |
+| `multiroom:getnamegrouplist` | `client.get_saved_groups()` | `SavedGroupList` | Read-only saved multiroom profiles |
 
 Unsupported endpoints, plain `Failed`, `unknown command`, non-JSON bodies, and
 transport errors should not make discovery fail. Helpers return `None` or an
@@ -345,6 +347,19 @@ Never sent by pywiim (they pair, remove or update the remote): `blehidremoveall`
 Device test scripts must block them in code. The BLE MAC is private: it is hidden from
 `repr()`, never logged, and masked in diagnostics.
 
+## Saved multiroom profiles
+
+`multiroom:getnamegrouplist` returns saved profiles (`grouplist`) and
+`current_group_id`. `multiroom:getSlaveList` already listed followers; newer
+firmware also reports `group_type`, `surround`, and per-slave `group_channel`.
+pywiim reads these. It does not activate a profile.
+
+On 2026-12-31, three solo WiiM Pros (`Linkplay.4.8.833748`) answered both
+commands. `getStatusEx` left `multiroom` empty, so `get_multiroom_status()`
+used the `getSlaveList` fallback. Each Pro reported `group_type` 1 while solo
+and listed one saved `group_type` 1 profile. That is not Home Theater.
+`group_type` 3 has not been read on a local hub.
+
 ## Intentionally Not Exposed
 
 One-off setup, account, network, update-server, token, static-IP, Wi-Fi, Alexa,
@@ -387,3 +402,4 @@ Once we have enough data, decide separately whether to wire these into:
 | 2026-06-27 | Cabin Speakers (`WiiM_Pro_with_gc4a`) | `Linkplay.4.8.814756` | `getAudioInputEnable`, `GetAcousticCapability`, `getAllRoutines` | `getModeRename` returned empty/unsupported; `getSoundCardModeSupportList` returned empty. Inputs reported: `wifi`, `bluetooth`, `line-in`, `optical`. |
 | 2026-06-27 | Main Deck (`ARYLIC_H50`) | `Linkplay.4.6.529755` | None | Optional endpoints returned firmware error payloads such as `unknown command` / `Fail`; helpers classify these as unsupported. |
 | 2026-06-27 | Dock Speakers (`UP2STREAM_AMP_V4`) | `4.6.415145` | None | All five helpers returned unsupported/empty. |
+| 2026-12-31 | Main Floor Speakers, Outdoor, Master Bedroom (`WiiM_Pro_with_gc4a`) | `Linkplay.4.8.833748` | `multiroom:getSlaveList`, `multiroom:getnamegrouplist` | Solo; `getStatusEx` left `multiroom` empty. `getSlaveList` reported `slaves` 0, `surround` 0, `group_type` 1. Each device returned one saved `group_type` 1 profile. Home Theater `group_type` 3 was not tested. |

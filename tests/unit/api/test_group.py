@@ -11,7 +11,7 @@ import pytest
 
 from pywiim.api.base import ApiResponse
 from pywiim.exceptions import WiiMError, WiiMResponseError
-from pywiim.models import DeviceGroupInfo, DeviceInfo
+from pywiim.models import DeviceGroupInfo, DeviceInfo, SavedGroupList
 
 
 class TestGroupAPIStatus:
@@ -51,6 +51,29 @@ class TestGroupAPIStatus:
         assert result == {"slaves": 0, "slave_list": []}
         assert mock_client._group_master is None
         assert mock_client._group_slaves == []
+
+    @pytest.mark.asyncio
+    async def test_get_multiroom_status_fallback_keeps_group_type(self, mock_client):
+        """Fallback getSlaveList keeps group_type and surround."""
+        mock_client.get_status = AsyncMock(return_value={"multiroom": {}})
+        mock_client._request = AsyncMock(
+            return_value=ApiResponse(
+                parsed={
+                    "slaves": 0,
+                    "slave_list": [],
+                    "wmrm_version": "4.3",
+                    "surround": 0,
+                    "group_type": 1,
+                },
+                raw=None,
+            )
+        )
+
+        result = await mock_client.get_multiroom_status()
+
+        assert result["group_type"] == 1
+        assert result["surround"] == 0
+        assert result["wmrm_version"] == "4.3"
 
 
 class TestGroupAPIRole:
@@ -639,3 +662,62 @@ class TestJoinGroupUuid:
         master = DeviceInfo(model="WiiM Amp", firmware="Linkplay.5.2.834734", uuid=None)
 
         assert join_group_uuid(slave, master) is None
+
+
+class TestSavedGroups:
+    """Read-only saved profile and slave-list payload helpers."""
+
+    @pytest.mark.asyncio
+    async def test_get_slave_list_returns_payload(self, mock_client):
+        payload = {
+            "slaves": 1,
+            "group_type": 3,
+            "surround": 1,
+            "slave_list": [{"ip": "192.168.1.101", "uuid": "slave-uuid", "channel": 3, "group_channel": 3}],
+        }
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=payload, raw=None))
+
+        result = await mock_client.get_slave_list()
+
+        assert result["group_type"] == 3
+        assert result["slave_list"][0]["group_channel"] == 3
+
+    @pytest.mark.asyncio
+    async def test_get_saved_groups(self, mock_client):
+        mock_client._request = AsyncMock(
+            return_value=ApiResponse(
+                parsed={
+                    "grouplist": [
+                        {
+                            "group_name": "Theater",
+                            "group_id": "group-1",
+                            "group_type": "3",
+                            "channel": 0,
+                            "slavelist": [{"name": "Center", "uuid": "center-uuid", "channel": "3"}],
+                        }
+                    ],
+                    "current_group_id": "group-1",
+                },
+                raw=None,
+            )
+        )
+
+        result = await mock_client.get_saved_groups()
+
+        assert isinstance(result, SavedGroupList)
+        assert result.current_group_id == "group-1"
+        assert result.grouplist[0].group_type == 3
+        assert result.grouplist[0].slavelist[0].channel == 3
+        mock_client._request.assert_called_once_with("/httpapi.asp?command=multiroom:getnamegrouplist")
+
+    @pytest.mark.asyncio
+    async def test_get_saved_groups_unknown_command(self, mock_client):
+        mock_client._request = AsyncMock(return_value=ApiResponse(parsed=None, raw="unknown command"))
+
+        assert await mock_client.get_saved_groups() is None
+
+    @pytest.mark.asyncio
+    async def test_get_saved_groups_request_error(self, mock_client):
+        mock_client._request = AsyncMock(side_effect=WiiMError("timeout"))
+
+        assert await mock_client.get_saved_groups() is None

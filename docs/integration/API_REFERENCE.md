@@ -101,6 +101,12 @@ async def get_all_routines() -> RoutineList | None:
 
 async def get_sound_card_mode_support_list() -> list[SoundCardModeSupport]:
     """Get WiiM output sound-card support metadata."""
+
+async def get_slave_list() -> dict[str, Any]:
+    """Get the full multiroom:getSlaveList payload, including group_type when present."""
+
+async def get_saved_groups() -> SavedGroupList | None:
+    """Get saved multiroom profiles from multiroom:getnamegrouplist."""
 ```
 
 Important: `getModeRename` labels are display metadata, not stable source IDs.

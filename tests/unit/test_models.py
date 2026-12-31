@@ -19,6 +19,7 @@ from pywiim.models import (
     PlayerStatus,
     PollingMetrics,
     RoutineList,
+    SavedGroupList,
     SlaveInfo,
     SoundCardModeSupport,
     TrackMetadata,
@@ -374,6 +375,38 @@ class TestWiiMDiscoveryModels:
         assert routine.update_date == "2026-06-23T06:08:56Z"
         assert routine.steps[0].type == "audioInput"
         assert routine.steps[0].payload == {"input": "optical"}
+
+    def test_saved_group_list_parses_string_channels(self):
+        """Saved profiles accept firmware string integers, including negative roles."""
+        payload = SavedGroupList.model_validate(
+            {
+                "grouplist": [
+                    {
+                        "group_name": "Main Floor Speakers + 0",
+                        "group_id": "group-1",
+                        "group_type": "1",
+                        "channel": "0",
+                        "update_time": "1790388675",
+                        "slavelist": [{"name": "Center", "uuid": "slave-uuid", "channel": "-1"}],
+                    }
+                ],
+                "current_group_id": "group-1",
+            }
+        )
+
+        group = payload.grouplist[0]
+        assert payload.current_group_id == "group-1"
+        assert group.group_type == 1
+        assert group.channel == 0
+        assert group.slavelist[0].channel == -1
+
+    def test_slave_info_keeps_group_channel(self):
+        slave = SlaveInfo.model_validate(
+            {"ip": "192.168.1.101", "name": "Center", "channel": "3", "group_channel": "3"}
+        )
+
+        assert slave.channel == 3
+        assert slave.group_channel == 3
 
     def test_sound_card_mode_support_model(self):
         """Sound-card support uses mode as stable identity and keeps card details."""

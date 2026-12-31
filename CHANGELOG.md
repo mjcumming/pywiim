@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.19] - 2026-12-31
+
+### Added
+
+- Read-only saved multiroom profiles and group topology ([wiim#296](https://github.com/mjcumming/wiim/issues/296)). `client.get_saved_groups()` reads `multiroom:getnamegrouplist`. `client.get_slave_list()` returns the full `multiroom:getSlaveList` payload, including `group_type`, `surround`, and per-slave `group_channel` when the firmware reports them. The `get_multiroom_status()` fallback keeps those top-level fields. `wiim-diagnostics` and `wiim-verify` print those reads. This does not activate a profile. Read on three WiiM Pros (`WiiM_Pro_with_gc4a`, `Linkplay.4.8.833748`): each was solo, `getStatusEx` left `multiroom` empty, `getSlaveList` reported `group_type` 1 and `surround` 0, and `getnamegrouplist` returned one saved `group_type` 1 profile. Home Theater `group_type` 3 was not reproduced on these Pros.
+
 ## [3.0.18] - 2026-12-25
 
 ### Fixed
